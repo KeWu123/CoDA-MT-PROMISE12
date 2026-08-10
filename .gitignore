@@ -1,0 +1,28 @@
+__pycache__/
+*.py[cod]
+*.log
+.idea/
+.vscode/
+.pytest_cache/
+
+# PROMISE12 data and medical-image assets must remain local.
+data/
+datasets/
+PROMISE12/
+*.h5
+*.hdf5
+*.nii
+*.nii.gz
+*.nrrd
+
+# Training outputs.
+model/
+models/
+checkpoints/
+runs/
+logs/
+*.pth
+*.pt
+*.ckpt
+events.out.tfevents.*
+

@@ -1,0 +1,148 @@
+project:
+  title: "CoDA-MT: Evidence-Coupled Data and Target Augmentation for Semi-Supervised Medical Image Segmentation"
+  question: "Should information-destroying strong augmentations be paired with locally softened pseudo-labels, instead of forcing an equally hard target after visual evidence has been removed?"
+  status: active
+  started: "2026-08-10"
+  domain: "semi-supervised medical image segmentation"
+
+continuity:
+  requested_by_skill: true
+  status: unavailable
+  reason: "This session exposes neither /loop nor cron tools; continuation must be triggered manually."
+
+baseline:
+  user_description: "BCP with Copy-Paste removed, retaining an EMA Mean Teacher"
+  normalized_name: "EMA hard-pseudo-label self-training (BCP-derived implementation)"
+  source_path: "E:/Desktop/Baseline"
+  audited: "2026-08-10"
+  split_policy: "LOCKED: use the existing train_slices.list, val.list, test.list, labelnum mapping, and index order without modification"
+  defaults: "2D U-Net; 2 classes; 256x256; 10k supervised pretrain + 30k self-train; batch 24 = 12 labeled + 12 unlabeled; labelnum 7; SGD lr 0.01; EMA 0.99; seed 1337"
+  warning: "The copied baseline gives teacher and student the same unlabeled tensor, then converts the teacher output to a largest-component hard label. It is not yet weak-to-strong consistency. Removing Copy-Paste also removes BCP's defining mechanism."
+  hashes:
+    train_baseline_py: "54393FCB977A3E4F199420885B6F6ACBD8B1D2B320C820979F355C003CD3EEC8"
+    test_baseline_py: "31CC57D26FB3476F55A593445E10BBC4EFA96E6DBFDE778BAA2D65C599491682"
+    dataset_py: "7A5B3C28EBEAF7AA2F64E5F111F88BD15F6075AFC53238B477BD1A8511B2206A"
+
+implementation:
+  path: "implementation/coda_mt_baseline"
+  status: "CPU_VALIDATED; REAL_DATA_PENDING"
+  source_isolation: "Independent Python-source copy; E:/Desktop/Baseline remains unchanged"
+  method_scope: "Only the copied self_train unlabeled path plus new code/utils/coda.py"
+  validation: "13 CPU tests plus AST/compileall; frozen defaults/sampler and 22 unchanged copied Python files verified"
+  import_limit: "The current Windows environment lacks the Baseline dependency tensorboardX; full entry-point/GPU execution awaits the existing Linux environment"
+  split_status: "No list file is present in the copied Baseline and none was created or changed"
+
+desktop_deployment:
+  baseline_path: "E:/Desktop/Baseline"
+  train_entry: "E:/Desktop/Baseline/code/train_coda.py"
+  test_entry: "E:/Desktop/Baseline/code/test_coda.py"
+  data_root_default: "E:/Desktop/PROMISE12"
+  experiment_default: "CoDA_MT_PROMISE12"
+  isolation: "Parallel files only; train_baseline.py, test_baseline.py, and dataloaders/dataset.py hashes remain unchanged"
+  split_contract: "35 train cases / 940 train slices / first 7 cases = first 191 slices / 5 val / 10 test; four list SHA-256 hashes enforced at runtime"
+  validation: "14/14 tests passed; the callback is pickleable and a real four-worker Windows-spawn DataLoader read a PROMISE12 batch; all 955 referenced H5 assets have valid HDF5 signatures; sampled train/val/test image-label structures are valid"
+  status: "CODE_READY; DATA_READY"
+  split_hash_policy: "Canonical ordered-entry hashes ignore LF versus CRLF and UTF-8 BOM, but still reject entry changes or reordering"
+  resolved_blocker: "User replaced Git LFS pointers with real H5 objects; initial raw-hash error was only LF-to-CRLF conversion, while canonical list contents match exactly"
+  windows_spawn_fix: "Both CoDA training stages use one module-level seed_data_worker through functools.partial; num_workers=4 and seed+worker_id behavior are unchanged"
+
+literature:
+  key_papers:
+    - id: tarvainen2017mt
+      title: "Mean teachers are better role models"
+      venue: "NeurIPS 2017"
+    - id: bai2023bcp
+      title: "Bidirectional Copy-Paste for Semi-Supervised Medical Image Segmentation"
+      venue: "CVPR 2023"
+    - id: yang2023unimatch
+      title: "Revisiting Weak-to-Strong Consistency in Semi-Supervised Semantic Segmentation"
+      venue: "CVPR 2023"
+    - id: zhao2023augseg
+      title: "Augmentation Matters"
+      venue: "CVPR 2023"
+    - id: chi2024abd
+      title: "Adaptive Bidirectional Displacement"
+      venue: "CVPR 2024"
+    - id: huang2026semigda
+      title: "SemiGDA"
+      venue: "CVPR 2026"
+    - id: mai2026hess
+      title: "From Softmax to Dirichlet"
+      venue: "CVPR 2026"
+    - id: sohn2020fixmatch
+      title: "FixMatch"
+      venue: "NeurIPS 2020"
+    - id: heinonen2025mollification
+      title: "Robust Classification by Coupling Data Mollification with Label Smoothing"
+      venue: "AISTATS 2025"
+    - id: assefa2025dycon
+      title: "DyCON"
+      venue: "CVPR 2025"
+  open_problems:
+    - "Existing adaptive augmentation usually conflates pseudo-label confidence, augmentation validity, and training difficulty."
+    - "Cross-patient mixing can create artificial boundaries and anatomically implausible contexts."
+    - "Strong augmentation is useful only in a narrow region: too weak gives zero gradient; too strong changes or obscures the target."
+    - "Weak-to-strong SSL keeps pseudo-label certainty fixed even when blur, noise, downsampling, or erasing reduces the evidence available to the student."
+    - "PROMISE12 evaluations are often vulnerable to patient leakage, unstable label subsets, and single-dataset claims."
+  evidence_gaps:
+    - "No experimental evidence yet that teacher transformation stability predicts true augmentation-induced pseudo-label error on PROMISE12."
+    - "No experimental evidence yet that realistic degradation produces target over-certainty or that spatially coupled pseudo-target entropy improves PROMISE12 segmentation."
+    - "The baseline code is audited, but the copied folder contains no PROMISE12 list files, checkpoints, baseline logs, or performance.txt; numerical reproduction must occur in the Linux data environment."
+
+hypotheses:
+  - id: H1
+    statement: "Among candidate strong views, selecting the view with maximum student difficulty subject to low teacher transformation inconsistency improves Dice and HD95 over random strong augmentation."
+    status: pending
+    motivation: "Separates semantic validity from optimization utility instead of treating confidence as both."
+    parent: null
+    priority: medium
+  - id: H1.1
+    statement: "Teacher transformation inconsistency is positively correlated with oracle pseudo-label error measured on held-out labeled volumes."
+    status: pending
+    motivation: "This is the mechanistic premise of H1 and must be validated before full training."
+    parent: H1
+    priority: high
+  - id: H2
+    statement: "An MRI-physics augmentation bank improves cross-center robustness more than a generic color/blur bank when used with the same validity-informativeness selector."
+    status: pending
+    motivation: "PROMISE12 contains multi-center, multi-vendor, multi-protocol appearance variation."
+    parent: H1
+    priority: medium
+  - id: H3
+    statement: "A carefully tuned fixed weak-to-strong Mean Teacher closes most of the gain attributed to complex medical SSL methods."
+    status: pending
+    motivation: "Mandatory simplicity test and guard against a weak baseline."
+    parent: null
+    priority: high
+  - id: H4
+    statement: "Within the locked baseline and split, coupling dense pseudo-target entropy to the local evidence loss produced by the sampled strong augmentation improves Dice/HD95 and calibration over hard, fixed-soft, and image-aware-static soft targets."
+    status: pending
+    motivation: "Standard weak-to-strong consistency transforms the image but treats target certainty as invariant, even for information-destroying transformations."
+    parent: null
+    priority: high
+  - id: H4.1
+    statement: "As corruption severity increases, hard-target Mean Teacher becomes increasingly overconfident and eventually exhibits negative transfer relative to a severity-coupled soft target."
+    status: pending
+    motivation: "This failure curve is the required empirical observation behind a BCP-level story."
+    parent: H4
+    priority: high
+
+experiments:
+  proxy_metric: "Severity-dependent calibration gap and negative transfer under hard targets; then Dice, HD95, NLL, Brier score, and ECE for coupled targets"
+  baseline_value: null
+  best_value: null
+  total_runs: 0
+  trajectory: []
+
+outer_loop:
+  cycle: 3
+  last_direction: deepen
+  last_reflection: "The actual baseline contains no weak/strong view split and discards teacher probabilities through argmax plus 2D largest-component filtering. Deepen CoDA as a minimal self-training target-construction change while freezing every data split, sampler, architecture, schedule, and evaluation case list."
+
+workspace:
+  findings: "findings.md"
+  log: "research-log.md"
+  literature_dir: "literature/"
+  experiments_dir: "experiments/"
+  to_human_dir: "to_human/"
+  paper_dir: "paper/"
