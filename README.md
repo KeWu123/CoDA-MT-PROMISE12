@@ -1,5 +1,13 @@
 # CoDA-MT for PROMISE12
 
+## SliceEqOcc independent optimization version
+
+The fractional-occupancy successor uses independent entries
+`code/train_sliceeq_occ.py` and `code/test_sliceeq_occ.py`; SliceEq v1 is not
+overwritten. See `docs/SLICEEQ_OCC_README.md`. The new test entry defaults to
+`--save_result False` (with `--save_results` as an alias) and disables
+checkpoint auto-search.
+
 CoDA-MT（Corruption-aware Data–Target Coupling Mean Teacher）是一个面向
 PROMISE12 半监督前列腺 MRI 分割的研究实现。它建立在去除 Copy-Paste 后的
 BCP/Mean Teacher baseline 上，保持原有 2D U-Net、数据划分、采样器和训练日程，
@@ -99,4 +107,3 @@ seed 1337。Windows 下训练和验证 DataLoader 使用可序列化的顶层 wo
 - 不提交数据、模型权重或包含患者信息的文件。
 - 当前没有声称任何 Dice/HD95 提升；结果目录中的内容是代码验证记录。
 - 原 Baseline 来源和文件哈希记录见 [`research/baseline/audit.md`](research/baseline/audit.md)。
-

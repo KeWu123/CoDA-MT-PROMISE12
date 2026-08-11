@@ -1,5 +1,6 @@
 import argparse
 from functools import partial
+import hashlib
 import logging
 import os
 import random
@@ -201,7 +202,7 @@ class UNet(nn.Module):
 
 parser = argparse.ArgumentParser()
 parser.add_argument('--root_path', type=str,
-                    default='E:/Desktop/PROMISE12', help='Name of Experiment')
+                    default='/home/aiteam/zhengtaoma/Baseline/data/PROMISE12_h5_training_source', help='Name of Experiment')
 parser.add_argument('--exp', type=str,
                     default='CoDA_MT_PROMISE12', help='experiment_name')
 parser.add_argument('--model', type=str,
@@ -235,6 +236,10 @@ parser.add_argument('--consistency', type=float,
                     default=0.1, help='consistency')
 parser.add_argument('--consistency_rampup', type=float,
                     default=200.0, help='consistency_rampup')
+parser.add_argument(
+    '--pretrained_checkpoint', type=str,
+    default='/home/aiteam/zhengtaoma/UniMatch_35_5_10_Pre10000_Self30000_label7_seed1337_7_labeled/pre_train/unet/unet_best_model.pth',
+    help='fixed baseline Pre10000 checkpoint containing net and opt; no search')
 parser.add_argument('--coda_augmentations', type=str,
                     default='resolution,gaussian_noise',
                     help='comma-separated CoDA strong-view families')
@@ -249,6 +254,45 @@ parser.add_argument('--coda_noise_max', type=float, default=0.20,
 parser.add_argument('--coda_evidence_kernel', type=int, default=7,
                     help='odd local window for realized evidence loss')
 args = parser.parse_args()
+
+
+def checkpoint_sha256(path):
+    digest = hashlib.sha256()
+    with open(path, 'rb') as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b''):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def resolve_pretrained_checkpoint(path):
+    resolved = os.path.abspath(os.path.expanduser(path))
+    if not os.path.isfile(resolved):
+        raise FileNotFoundError(
+            'Configured --pretrained_checkpoint does not exist: {}'.format(
+                resolved))
+    return resolved
+
+
+def load_pretrained_checkpoint(model, ema_model, optimizer, path):
+    """Strictly restore the shared baseline network and optimizer state."""
+    checkpoint = torch.load(path, map_location='cuda')
+    if not isinstance(checkpoint, dict) or 'net' not in checkpoint:
+        raise RuntimeError(
+            'Shared pretrain checkpoint must contain `net`: {}'.format(path))
+    if 'opt' not in checkpoint:
+        raise RuntimeError(
+            'Shared pretrain checkpoint must contain `opt`: {}'.format(path))
+    model.load_state_dict(checkpoint['net'], strict=True)
+    ema_model.load_state_dict(checkpoint['net'], strict=True)
+    optimizer.load_state_dict(checkpoint['opt'])
+
+
+def reset_stage_rng(seed):
+    random.seed(seed)
+    np.random.seed(seed)
+    torch.manual_seed(seed)
+    torch.cuda.manual_seed(seed)
+    torch.cuda.manual_seed_all(seed)
 
 
 def seed_data_worker(worker_id, base_seed):
@@ -429,7 +473,7 @@ def pre_train(args, snapshot_path):
     writer.close()
 
 
-def self_train(args, pre_snapshot_path, snapshot_path):
+def self_train(args, pretrained_checkpoint, snapshot_path):
     base_lr = args.base_lr
     num_classes = args.num_classes
     batch_size = args.batch_size
@@ -448,20 +492,13 @@ def self_train(args, pre_snapshot_path, snapshot_path):
     optimizer = optim.SGD(model.parameters(), lr=base_lr,
                           momentum=0.9, weight_decay=0.0001)
 
-    pre_trained_model = os.path.join(pre_snapshot_path, '{}_best_model.pth'.format(args.model))
-
-
-    checkpoint = torch.load(pre_trained_model)
-    if 'net' in checkpoint:
-        model.load_state_dict(checkpoint['net'])
-        ema_model.load_state_dict(checkpoint['net'])
-        optimizer.load_state_dict(checkpoint['opt'])
-        logging.info("Loaded pre-trained weights and optimizer from {}".format(pre_trained_model))
-    else:
-        # 兼容旧版本只存了 weight 的文件
-        model.load_state_dict(checkpoint)
-        ema_model.load_state_dict(checkpoint)
-        logging.info("Loaded pre-trained weights from {}".format(pre_trained_model))
+    load_pretrained_checkpoint(
+        model, ema_model, optimizer, pretrained_checkpoint)
+    logging.info('Loaded shared pretrain checkpoint: %s',
+                 pretrained_checkpoint)
+    logging.info('Shared pretrain SHA-256: %s',
+                 checkpoint_sha256(pretrained_checkpoint))
+    reset_stage_rng(args.seed)
 
     db_train = BaseDataSets(base_dir=args.root_path, split="train", num=None, transform=transforms.Compose([
         RandomGenerator(args.patch_size)
@@ -665,6 +702,8 @@ def self_train(args, pre_snapshot_path, snapshot_path):
 
 
 if __name__ == "__main__":
+    pretrained_checkpoint = resolve_pretrained_checkpoint(
+        args.pretrained_checkpoint)
     dataset_report = validate_promise12_root(
         args.root_path, strict_split=True, check_hdf5=True)
     print("PROMISE12 preflight: {}".format(dataset_report))
@@ -676,39 +715,23 @@ if __name__ == "__main__":
         cudnn.benchmark = False
         cudnn.deterministic = True
 
-    random.seed(args.seed)
-    np.random.seed(args.seed)
-    torch.manual_seed(args.seed)
-    torch.cuda.manual_seed(args.seed)
-
-    pre_snapshot_path = "../model/{}_{}_labeled/pre_train/{}".format(
-        args.exp, args.labelnum, args.model)
+    reset_stage_rng(args.seed)
     self_snapshot_path = "../model/{}_{}_labeled/self_train/{}".format(
         args.exp, args.labelnum, args.model)
 
-    for snapshot_path in [pre_snapshot_path, self_snapshot_path]:
-        if not os.path.exists(snapshot_path):
-            os.makedirs(snapshot_path)
+    if not os.path.exists(self_snapshot_path):
+        os.makedirs(self_snapshot_path)
 
     if os.path.exists(self_snapshot_path + '/code'):
         shutil.rmtree(self_snapshot_path + '/code')
     # shutil.copytree('.', self_snapshot_path + '/code',
     # shutil.ignore_patterns(['.git', '__pycache__']))
 
-    # 【关键修复】：显式地将输出同时绑定到文件句柄和系统终端（stdout），避免被force=True抹掉
-    logging.basicConfig(level=logging.INFO,
-                        format='[%(asctime)s.%(msecs)03d] %(message)s', datefmt='%H:%M:%S',
-                        handlers=[logging.FileHandler(pre_snapshot_path + "/log.txt"),
-                                  logging.StreamHandler(sys.stdout)],
-                        force=True)
-    logging.info(str(args))
-    pre_train(args, pre_snapshot_path)
-
-    # 【关键修复】：再次显式绑定，确保进入自训练后依然能看到打印
     logging.basicConfig(level=logging.INFO,
                         format='[%(asctime)s.%(msecs)03d] %(message)s', datefmt='%H:%M:%S',
                         handlers=[logging.FileHandler(self_snapshot_path + "/log.txt"),
                                   logging.StreamHandler(sys.stdout)],
                         force=True)
-    logging.info("================ START SELF-TRAINING ================")
-    self_train(args, pre_snapshot_path, self_snapshot_path)
+    logging.info("================ START CoDA SELF-TRAINING ================")
+    logging.info(str(args))
+    self_train(args, pretrained_checkpoint, self_snapshot_path)

@@ -8,7 +8,7 @@ from pathlib import Path
 BASELINE_ROOT = Path(__file__).resolve().parents[1]
 CODE_ROOT = BASELINE_ROOT / "code"
 TRAIN_PATH = CODE_ROOT / "train_coda.py"
-DATA_ROOT = Path("E:/Desktop/PROMISE12")
+DATA_ROOT = Path("/home/aiteam/zhengtaoma/Baseline/data/PROMISE12_h5_training_source")
 sys.path.insert(0, str(CODE_ROOT))
 
 from utils.promise12_preflight import (  # noqa: E402
@@ -53,10 +53,10 @@ class DesktopDeploymentContractTest(unittest.TestCase):
                 sha256(BASELINE_ROOT / relative_path), expected_hash,
                 relative_path)
 
-    def test_coda_defaults_point_to_desktop_without_changing_recipe(self):
+    def test_coda_defaults_match_current_locked_path_without_changing_recipe(self):
         defaults = parser_defaults(TRAIN_PATH)
         expected = {
-            "--root_path": "E:/Desktop/PROMISE12",
+            "--root_path": "/home/aiteam/zhengtaoma/Baseline/data/PROMISE12_h5_training_source",
             "--exp": "CoDA_MT_PROMISE12",
             "--model": "unet",
             "--pre_iterations": 10000,
@@ -71,6 +71,8 @@ class DesktopDeploymentContractTest(unittest.TestCase):
             "--ema_decay": 0.99,
             "--consistency": 0.1,
             "--consistency_rampup": 200.0,
+            "--pretrained_checkpoint":
+                "/home/aiteam/zhengtaoma/UniMatch_35_5_10_Pre10000_Self30000_label7_seed1337_7_labeled/pre_train/unet/unet_best_model.pth",
         }
         for name, value in expected.items():
             self.assertEqual(defaults[name], value, name)
@@ -113,7 +115,20 @@ class DesktopDeploymentContractTest(unittest.TestCase):
             self.assertIsInstance(callback.args[0], ast.Name)
             self.assertEqual(callback.args[0].id, "seed_data_worker")
 
+    def test_coda_reuses_fixed_pretrain_without_running_pretrain(self):
+        source = TRAIN_PATH.read_text(encoding="utf-8")
+        self.assertIn("load_pretrained_checkpoint(", source)
+        self.assertIn("checkpoint_sha256(pretrained_checkpoint)", source)
+        self.assertIn("reset_stage_rng(args.seed)", source)
+        self.assertIn("model.load_state_dict(checkpoint['net'], strict=True)",
+                      source)
+        self.assertIn("optimizer.load_state_dict(checkpoint['opt'])", source)
+        self.assertNotIn("    pre_train(args, pre_snapshot_path)", source)
+        self.assertNotIn("glob.glob", source)
+
     def test_locked_split_and_191_slice_boundary(self):
+        if not DATA_ROOT.is_dir():
+            self.skipTest("Current locked data root is unavailable: {}".format(DATA_ROOT))
         report = validate_promise12_root(
             str(DATA_ROOT), strict_split=True, check_hdf5=False)
         self.assertEqual(report["train_cases"], 35)
@@ -123,6 +138,8 @@ class DesktopDeploymentContractTest(unittest.TestCase):
         self.assertEqual(report["test_cases"], 10)
 
     def test_hdf5_assets_or_report_lfs_pointer_state(self):
+        if not DATA_ROOT.is_dir():
+            self.skipTest("Current locked data root is unavailable: {}".format(DATA_ROOT))
         try:
             validate_promise12_root(
                 str(DATA_ROOT), strict_split=True, check_hdf5=True)

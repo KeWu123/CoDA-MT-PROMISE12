@@ -1,6 +1,6 @@
 project:
-  title: "CoDA-MT: Evidence-Coupled Data and Target Augmentation for Semi-Supervised Medical Image Segmentation"
-  question: "Should information-destroying strong augmentations be paired with locally softened pseudo-labels, instead of forcing an equally hard target after visual evidence has been removed?"
+  title: "SliceEq: Paired Slice-Profile Re-Acquisition for Semi-Supervised Medical Image Segmentation"
+  question: "Can a shared physical re-acquisition operator transform images and hard segmentation targets together, exposing useful multi-site MRI acquisition variation without the target mismatch and confirmation-bias amplification observed in CoDA and OBA?"
   status: active
   started: "2026-08-10"
   domain: "semi-supervised medical image segmentation"
@@ -13,8 +13,8 @@ continuity:
 baseline:
   user_description: "BCP with Copy-Paste removed, retaining an EMA Mean Teacher"
   normalized_name: "EMA hard-pseudo-label self-training (BCP-derived implementation)"
-  source_path: "E:/Desktop/Baseline"
-  audited: "2026-08-10"
+  source_path: "code/train_baseline.py"
+  audited: "2026-08-11"
   split_policy: "LOCKED: use the existing train_slices.list, val.list, test.list, labelnum mapping, and index order without modification"
   defaults: "2D U-Net; 2 classes; 256x256; 10k supervised pretrain + 30k self-train; batch 24 = 12 labeled + 12 unlabeled; labelnum 7; SGD lr 0.01; EMA 0.99; seed 1337"
   warning: "The copied baseline gives teacher and student the same unlabeled tensor, then converts the teacher output to a largest-component hard label. It is not yet weak-to-strong consistency. Removing Copy-Paste also removes BCP's defining mechanism."
@@ -24,13 +24,13 @@ baseline:
     dataset_py: "7A5B3C28EBEAF7AA2F64E5F111F88BD15F6075AFC53238B477BD1A8511B2206A"
 
 implementation:
-  path: "implementation/coda_mt_baseline"
-  status: "CPU_VALIDATED; REAL_DATA_PENDING"
-  source_isolation: "Independent Python-source copy; E:/Desktop/Baseline remains unchanged"
-  method_scope: "Only the copied self_train unlabeled path plus new code/utils/coda.py"
-  validation: "13 CPU tests plus AST/compileall; frozen defaults/sampler and 22 unchanged copied Python files verified"
-  import_limit: "The current Windows environment lacks the Baseline dependency tensorboardX; full entry-point/GPU execution awaits the existing Linux environment"
-  split_status: "No list file is present in the copied Baseline and none was created or changed"
+  path: "code/train_coda.py"
+  status: "CODE_AUDITED; ONE EXTERNAL RUN ARTIFACT ARCHIVED; CURRENT ENTRY AMENDED TO SHARED PRE10000 CHECKPOINT"
+  source_isolation: "Parallel baseline and CoDA entry points exist in the current workspace"
+  method_scope: "Current CoDA simultaneously changes strong view, teacher target representation, loss implementation, and uniform entropy coupling"
+  validation: "Static code/test-contract audit plus one external self-training log and performance file; archived run checkpoint/event identity remains unavailable. The current entry now strictly loads the fixed shared Pre10000 net+opt checkpoint and does not rerun pretraining."
+  import_limit: "No numerical conclusion can be reproduced in this workspace without the user's external data/training environment"
+  split_status: "The current workspace contains no verifiable PROMISE12 list/data artifacts; historical E-drive state is not accessible in this session"
 
 desktop_deployment:
   baseline_path: "E:/Desktop/Baseline"
@@ -41,12 +41,27 @@ desktop_deployment:
   isolation: "Parallel files only; train_baseline.py, test_baseline.py, and dataloaders/dataset.py hashes remain unchanged"
   split_contract: "35 train cases / 940 train slices / first 7 cases = first 191 slices / 5 val / 10 test; four list SHA-256 hashes enforced at runtime"
   validation: "14/14 tests passed; the callback is pickleable and a real four-worker Windows-spawn DataLoader read a PROMISE12 batch; all 955 referenced H5 assets have valid HDF5 signatures; sampled train/val/test image-label structures are valid"
-  status: "CODE_READY; DATA_READY"
+  status: "HISTORICAL_RECORD; NOT RE-VERIFIED IN CURRENT SESSION"
   split_hash_policy: "Canonical ordered-entry hashes ignore LF versus CRLF and UTF-8 BOM, but still reject entry changes or reordering"
   resolved_blocker: "User replaced Git LFS pointers with real H5 objects; initial raw-hash error was only LF-to-CRLF conversion, while canonical list contents match exactly"
   windows_spawn_fix: "Both CoDA training stages use one module-level seed_data_worker through functools.partial; num_workers=4 and seed+worker_id behavior are unchanged"
 
 literature:
+  sliceeq_sota_audit:
+    date: "2026-08-11"
+    scope: "Public PROMISE12 semi-supervised segmentation with 20% labeled training volumes; local results excluded"
+    closest_top_conference_sota:
+      method: "PMPC"
+      venue: "AAAI 2026"
+      dice: "85.80 +/- 1.07"
+      protocol: "50 volumes, 7:1:2 split, 20% labeled, U-Net, three runs"
+    broad_published_frontier:
+      method: "Dual-teacher comparative learning with B2CP"
+      venue: "Biomedical Signal Processing and Control 2026"
+      dice: "87.50"
+      comparability_warning: "Different dual-teacher CE-Net/SCFR and pretrained-encoder regime; exact patient-list equivalence not established"
+    sliceeq_screen_gate: ">=86.0 Dice at the fixed seed; continuation evidence only"
+    sliceeq_publication_target: ">=87.5 Dice for an unqualified SOTA claim, plus matched surface metrics and protocol"
   key_papers:
     - id: tarvainen2017mt
       title: "Mean teachers are better role models"
@@ -78,16 +93,77 @@ literature:
     - id: assefa2025dycon
       title: "DyCON"
       venue: "CVPR 2025"
+    - id: chaitanya2021taskda
+      title: "Semi-supervised Task-driven Data Augmentation"
+      venue: "Medical Image Analysis 2021"
+    - id: huo2023arhnet
+      title: "ARHNet"
+      venue: "MLMI 2023"
+    - id: liu2024keepmix
+      title: "A Data Augmentation Approach that Ensures the Reliability of Foregrounds"
+      venue: "Image and Vision Computing 2024"
+    - id: hu2025betafft
+      title: "beta-FFT"
+      venue: "CVPR 2025"
+    - id: suzuki2022teachaugment
+      title: "TeachAugment"
+      venue: "CVPR 2022"
+    - id: sun2025pos
+      title: "Two Losses, One Goal"
+      venue: "ICCV 2025"
+    - id: jia2026antithetic
+      title: "Antithetic Noise in Diffusion Models"
+      venue: "ICLR 2026"
+    - id: shin2023sd_cuda
+      title: "SDC-UDA: Volumetric Unsupervised Domain Adaptation Framework for Slice-Direction Continuous Cross-Modality Medical Image Segmentation"
+      venue: "CVPR 2023"
+    - id: cai2023desco
+      title: "Orthogonal Annotation Benefits Barely-Supervised Medical Image Segmentation"
+      venue: "CVPR 2023"
+    - id: wu2020interslice
+      title: "Inter-Slice Image Augmentation Based on Frame Interpolation for Boosting Medical Image Segmentation Accuracy"
+      venue: "ECAI 2020"
+    - id: han2023espreso
+      title: "ESPRESO: An Algorithm to Estimate the Slice Profile of a Single Magnetic Resonance Image"
+      venue: "Magnetic Resonance Imaging 2023"
+    - id: billot2020_pvsynthseg
+      title: "Partial Volume Segmentation of Brain MRI Scans of Any Resolution and Contrast"
+      venue: "MICCAI 2020"
+    - id: billot2023_synthseg
+      title: "SynthSeg: Segmentation of Brain MRI Scans of Any Contrast and Resolution Without Retraining"
+      venue: "Medical Image Analysis 2023"
+    - id: borges2024_acquisition_invariant
+      title: "Acquisition-Invariant Brain MRI Segmentation With Informative Uncertainties"
+      venue: "Medical Image Analysis 2024"
+    - id: kumari2025_ambissl
+      title: "Annotation Ambiguity Aware Semi-Supervised Medical Image Segmentation"
+      venue: "CVPR 2025"
+    - id: muthukrishnan2025e3pose
+      title: "Equivariant Symmetry-Aware Head Pose Estimation for Fetal MRI"
+      venue: "arXiv preprint 2025"
+    - id: c3_2025
+      title: "Clinically-Guided Counterfactuals: Physics and Pathology-Aware Augmentation and Evaluation for Robust Medical Imaging Models"
+      venue: "MedEurIPS workshop 2025"
   open_problems:
     - "Existing adaptive augmentation usually conflates pseudo-label confidence, augmentation validity, and training difficulty."
     - "Cross-patient mixing can create artificial boundaries and anatomically implausible contexts."
     - "Strong augmentation is useful only in a narrow region: too weak gives zero gradient; too strong changes or obscures the target."
     - "Weak-to-strong SSL keeps pseudo-label certainty fixed even when blur, noise, downsampling, or erasing reduces the evidence available to the student."
     - "PROMISE12 evaluations are often vulnerable to patient leakage, unstable label subsets, and single-dataset claims."
+    - "Existing augmentation is usually defined in Cartesian image coordinates rather than in object-relative normal/tangential boundary coordinates."
+    - "It is unknown whether the unlabeled set expands boundary-evidence support beyond the small labeled subset, or whether a simple local contrast jitter is sufficient."
+    - "Weak-to-strong methods sample augmentation marginals, but rarely test whether a balanced transformation-space design reduces finite-sample orbit drift under hard pseudo-labels."
+    - "Slice-wise SSL treats each reconstructed MRI slice as a zero-thickness 2D image even though a 2D multi-slice acquisition integrates anatomy through a slice-profile PSF before sampling."
+    - "Most augmentation assumes label invariance or geometric equivariance; acquisition changes instead require the image and tissue occupancy target to pass through the same forward operator."
   evidence_gaps:
     - "No experimental evidence yet that teacher transformation stability predicts true augmentation-induced pseudo-label error on PROMISE12."
     - "No experimental evidence yet that realistic degradation produces target over-certainty or that spatially coupled pseudo-target entropy improves PROMISE12 segmentation."
     - "The baseline code is audited, but the copied folder contains no PROMISE12 list files, checkpoints, baseline logs, or performance.txt; numerical reproduction must occur in the Linux data environment."
+    - "One external CoDA log/performance pair reports test Dice 0.819876, but has no paired baseline artifact, checkpoint hash, exact command/seed record, or TensorBoard mechanism traces; it remains exploratory rather than confirmatory evidence."
+    - "No oracle intervention yet shows that a full boundary-normal profile has an ordered causal effect beyond matched scalar contrast or blur."
+    - "No evidence yet shows that profiles extracted from teacher LCC masks preserve GT-derived profile ordering."
+    - "No evidence yet shows that antithetic transformation pairs produce negatively correlated prediction displacements or outperform two IID views at matched compute."
+    - "No experiment yet shows that paired slice-profile re-acquisition improves the locked baseline or UniMatch while preserving image-target agreement at prostate apex/base slices."
 
 hypotheses:
   - id: H1
@@ -116,28 +192,210 @@ hypotheses:
     priority: high
   - id: H4
     statement: "Within the locked baseline and split, coupling dense pseudo-target entropy to the local evidence loss produced by the sampled strong augmentation improves Dice/HD95 and calibration over hard, fixed-soft, and image-aware-static soft targets."
-    status: pending
+    status: exploratory_positive_mechanism_unresolved
     motivation: "Standard weak-to-strong consistency transforms the image but treats target certainty as invariant, even for information-destroying transformations."
     parent: null
     priority: high
   - id: H4.1
     statement: "As corruption severity increases, hard-target Mean Teacher becomes increasingly overconfident and eventually exhibits negative transfer relative to a severity-coupled soft target."
-    status: pending
+    status: unverified
     motivation: "This failure curve is the required empirical observation behind a BCP-level story."
     parent: H4
     priority: high
+  - id: H5
+    statement: "Resynthesizing unlabeled boundary-manifold evidence on labeled recipient anatomy with unchanged hard GT improves boundary and region metrics over the locked baseline and severity-matched global/local augmentation controls."
+    status: rejected_by_user_and_negative_evidence
+    motivation: "The small labeled subset may under-sample real interface contrast, transition width, partial-volume pattern, and adjacent-tissue texture even when global image appearance is covered."
+    parent: null
+    priority: high
+  - id: H5.1
+    statement: "A full two-sided boundary-normal evidence intervention produces an ordered, band-localized prediction response that cannot be reproduced by matched scalar contrast or blur."
+    status: archived_without_further_action
+    motivation: "This is the mandatory mechanism and novelty gate before any BMER training run."
+    parent: H5
+    priority: highest
+  - id: H5.2
+    statement: "Teacher-LCC-derived unlabeled evidence profiles preserve the ordering and shape of GT-derived profiles sufficiently to estimate an augmentation distribution."
+    status: archived_without_further_action
+    motivation: "Without measurement fidelity, the unlabeled profile bank is another confirmation-bias channel."
+    parent: H5
+    priority: highest
+  - id: H6
+    statement: "On pseudo-labeled unlabeled images, antithetic transformation pairs improve segmentation over two IID same-cost views by canceling odd-order augmentation-orbit drift."
+    status: closed_without_rescue_after_full_run_and_strong_comparator
+    motivation: "OBA tests at 0.818872, is mean-neutral versus CoDA, deteriorates persistently after its 13.8k validation peak, and is below the user-reported UniMatch result of about 0.83. Shared pretraining remains necessary for fair attribution but is no longer sufficient reason to spend another full run on H6."
+    parent: null
+    priority: highest
+  - id: H6.1
+    statement: "At matched marginal severity, +a/-a views have negatively correlated signed prediction displacement and smaller mean drift than two IID views on held-out labeled cases."
+    status: not_run_no_longer_decision_critical
+    motivation: "This is the necessary observable behind OBA's local odd-order cancellation claim."
+    parent: H6
+    priority: archived
+  - id: H7
+    statement: "Applying the same stochastic MRI slice-profile re-acquisition operator to a volume and its hard GT/teacher-mask volume improves slice-wise semi-supervised segmentation over generic 2D strong augmentation and UniMatch without changing the inference network."
+    status: exploratory_positive_direction_selected_mechanism_unresolved
+    motivation: "CoDA and OBA perturb observations while retaining a target formed on a different evidence distribution. SliceEq instead models a physically grounded observation change and transforms tissue occupancy with the identical operator, exploiting adjacent-slice anatomy that the locked 2D baseline currently discards."
+    parent: null
+    priority: highest
+  - id: H7.1
+    statement: "Within a preregistered slice-profile range, joint image-target re-acquisition preserves central-slice anatomy substantially better than image-only slab averaging and yields target changes concentrated at physically plausible partial-volume boundaries."
+    status: unverified_tensorboard_activity_trace_not_supplied
+    motivation: "This is the minimum validity gate; failure means the operator is merely mislabeled blur and H7 must be rejected before a full run."
+    parent: H7
+    priority: highest
+  - id: H7.2
+    statement: "Preserving slice-profile-weighted fractional tissue occupancy and anchoring it with an exact-GT re-acquired labeled view improves median-case and acquisition-stratified boundary performance over hard-argmax SliceEq."
+    status: implemented_pending_fixed_seed_run
+    motivation: "The v1 center coefficient is below one half over only about 3.5% of sampled profile space, so hard argmax likely discards most paired-target information; fractional occupancy activates the intended forward-model supervision without CoDA-style uniform background contamination."
+    parent: H7
+    priority: highest
 
 experiments:
-  proxy_metric: "Severity-dependent calibration gap and negative transfer under hard targets; then Dice, HD95, NLL, Brier score, and ECE for coupled targets"
-  baseline_value: null
-  best_value: null
-  total_runs: 0
-  trajectory: []
+  proxy_metric: "Image-target acquisition agreement and boundary-localized occupancy change under sampled slice profiles; then same-checkpoint Dice, physical HD95, normalized surface Dice, and apex/mid/base stratification"
+  baseline_value: "user-reported final test Dice range 0.78-0.80; no paired per-case artifact"
+  best_value: "SliceEq fixed-seed mean test Dice 0.832603; archived raw log and performance file"
+  total_runs: 4
+  reported_unverified_observation: "The baseline final Dice range is user-reported and not paired to the archived CoDA artifact."
+  reported_strong_comparator: "The user reports a Baseline-folder UniMatch implementation averaging about 0.83; treat this as the next-method performance floor pending artifact import, not as a replacement for the locked baseline."
+  trajectory:
+    - experiment_id: "coda_external_2026-08-11"
+      hypothesis: H4
+      evidence_class: exploratory
+      metric_value: 0.819876
+      metric: "10-case legacy test Dice"
+      baseline: "0.78-0.80 user-reported range"
+      delta: "+0.019876 to +0.039876 absolute"
+      validation_best: 0.804897
+      validation_best_iteration: 27200
+      validation_final: 0.797537
+      change_summary: "Current four-factor CoDA recipe; causal component unresolved"
+      artifact: "experiments/h4_evidence_coupled_target/results/coda_external_run_2026-08-11"
+    - experiment_id: "bmer_external_2026-08-11"
+      hypothesis: H5
+      evidence_class: exploratory_incomplete
+      metric_value: 0.795949
+      metric: "10-case legacy test Dice"
+      baseline: "0.78-0.80 user-reported range"
+      delta: "-0.004051 to +0.015949 absolute"
+      validation_best: 0.788501
+      validation_best_iteration: 15400
+      validation_last: 0.767375
+      last_iteration: 20800
+      paired_delta_vs_coda: -0.023927
+      change_summary: "Current BMER v1; incomplete run; 9/10 test cases lose Dice versus archived CoDA"
+      artifact: "experiments/h5_boundary_evidence_resynthesis/results/bmer_external_run_2026-08-11"
+    - experiment_id: "oba_external_2026-08-11"
+      hypothesis: H6
+      evidence_class: exploratory_single_seed
+      metric_value: 0.818872
+      metric: "10-case legacy test Dice"
+      baseline: "0.78-0.80 user-reported range"
+      delta: "+0.018872 to +0.038872 absolute"
+      validation_best: 0.793850
+      validation_best_iteration: 13800
+      validation_final: 0.699411
+      pretrain_validation_best: 0.679773
+      pretrain_validation_best_iteration: 7800
+      pretrain_validation_final: 0.570292
+      paired_delta_vs_coda: -0.001004
+      paired_wins_vs_coda: "3/10; median delta -0.016190"
+      tail_signal: "case Dice SD 0.036590 vs CoDA 0.051567; minimum Dice 0.766989 vs 0.746351; exploratory"
+      change_summary: "Complete OBA; mean-neutral versus CoDA but severe late validation collapse"
+      artifact: "experiments/h6_orbit_balanced_augmentation/results/oba_external_run_2026-08-11"
+    - experiment_id: "sliceeq_external_2026-08-11"
+      hypothesis: H7
+      evidence_class: exploratory_single_seed_shared_checkpoint
+      metric_value: 0.832603
+      metric: "10-case legacy test Dice"
+      baseline: "0.78-0.80 user-reported range; identical-checkpoint baseline run not supplied"
+      delta: "+0.032603 to +0.052603 versus the unpaired user-reported baseline range"
+      validation_best: 0.811287
+      validation_best_iteration: 24800
+      validation_final: 0.788273
+      paired_delta_vs_coda: 0.012728
+      paired_wins_vs_coda: "4/10; median delta -0.018262; top-three-case concentration"
+      paired_delta_vs_oba: 0.013732
+      paired_wins_vs_oba: "5/10; median delta +0.003500"
+      checkpoint_sha256: "49e8883039a5712102dc17c5277009504b55c232a10a0af1de4d26fbb414b9b9"
+      change_summary: "Direction-selection success; stable phase-wise validation improvement and best archived mean, but paired occupancy mechanism is unresolved and the mean gain is case-concentrated"
+      artifact: "experiments/h7_slice_profile_reacquisition/results/sliceeq_external_run_2026-08-11"
 
 outer_loop:
-  cycle: 3
-  last_direction: deepen
-  last_reflection: "The actual baseline contains no weak/strong view split and discards teacher probabilities through argmax plus 2D largest-component filtering. Deepen CoDA as a minimal self-training target-construction change while freezing every data split, sampler, architecture, schedule, and evaluation case list."
+  cycle: 11
+  last_direction: deepen_sliceeq_with_fractional_occupancy_and_exact_labeled_anchor
+  last_reflection: "SliceEq tests at 0.832603 and is the first proposed direction to exceed archived CoDA/OBA while avoiding OBA's sustained late collapse, so it is selected for further development. The improvement is nevertheless concentrated in a few cases and essentially ties the user-reported UniMatch result. Analytically, the current hard argmax target is likely almost always unchanged because the three-tap center weight is below 0.5 over only about 3.5% of the sampled profile area. The next principled version must preserve fractional acquisition occupancy rather than widen severity, retain the original hard labeled anchor, and add an exact-GT paired labeled view. Existing TensorBoard activity traces and an identical-checkpoint baseline remain mandatory causal checks."
+
+primary_direction:
+  id: SliceEq
+  name: "Paired Slice-Profile Re-Acquisition"
+  core: "Sample a physically valid through-plane slice profile, convolve real neighboring image slices and the corresponding GT/teacher-mask occupancy with the same kernel, resample one central virtual acquisition, and retain the baseline hard CE+Dice objective."
+  baseline_change: "Post-warmup unlabeled training-data construction only: add volume-neighbor access and a shared image/teacher-LCC-hard-target re-acquisition operator. Keep the labeled central-slice anchor and preserve the 2D U-Net, EMA update, hard-target loss, sampler proportions, schedule, seed, paths, and inference graph."
+  status: "PRIMARY DIRECTION SELECTED FROM ONE EXPLORATORY FIXED-SEED RUN: test Dice 0.832603; mechanism and case heterogeneity unresolved; SliceEq IS A WORKING NAME"
+  backup: "Volume shape-trajectory pseudo-label projection is secondary but has heavier collision with volumetric self-training and inter-slice consistency literature."
+
+oba_implementation:
+  protocol: "experiments/h6_orbit_balanced_augmentation/implementation_protocol.md"
+  train_entry: "../code/train_oba.py"
+  test_entry: "../code/test_oba.py"
+  operator: "../code/utils/oba.py"
+  tests: "../tests/test_oba.py and ../tests/test_oba_contract.py"
+  status: "implemented; prospective entry now loads the fixed shared Pre10000 net+opt checkpoint and runs Self30000 only; archived result predates this amendment"
+  effective_batch: "loader 24 (12 L + 12 U); post-warmup student forward 36 (12 L + 12 U+ + 12 U-)"
+  evidence_class: "one exploratory fixed-seed full run: test Dice 0.818872; best val 0.793850 at 13.8k; final val 0.699411"
+  result_status: "mean-neutral versus CoDA (-0.001004), wins 3/10 cases, possible hard-case tail benefit, severe late collapse"
+  next_gate: "CLOSED by outer-loop opportunity-cost decision; the IID control would still be scientifically required to claim OBA, but is not required to abandon OBA and is not recommended as the next full run."
+  fairness_protocol: "experiments/h6_orbit_balanced_augmentation/shared_pretrain_protocol.md"
+  initialization_confound: "Archived OBA pretrain best val 0.679773 vs user-reported CoDA about 0.71 and baseline about 0.73. Prospective CoDA/OBA/SliceEq entries now share one checkpoint, but archived metrics remain confounded."
+
+pretrain_checkpoint_reuse:
+  policy: "CoDA, OBA, and SliceEq default to exactly one fixed baseline Pre10000 checkpoint; allow only explicit relocation override; do not auto-search or choose among runs. Require both network and optimizer state, record SHA-256, and reset the self-training RNG."
+  default_path: "/home/aiteam/zhengtaoma/UniMatch_35_5_10_Pre10000_Self30000_label7_seed1337_7_labeled/pre_train/unet/unet_best_model.pth"
+  active_entries: "code/train_coda.py, code/train_oba.py, code/train_sliceeq.py"
+  inspected_reference: "C:/Users/005060/Desktop/Baseline/code/train_unimatch_samatch_qg.py"
+  reference_pattern: "Required --match_pre_checkpoint; resolve to an absolute Path; fail if not a file; pass the single path downstream. No other design from that script is adopted."
+
+sliceeq_implementation:
+  protocol: "experiments/h7_slice_profile_reacquisition/implementation_protocol.md"
+  train_entry: "../code/train_sliceeq.py"
+  test_entry: "../code/test_sliceeq.py"
+  dataset: "../code/dataloaders/sliceeq_dataset.py"
+  operator: "../code/utils/sliceeq.py"
+  tests: "../tests/test_sliceeq.py and ../tests/test_sliceeq_contract.py"
+  profile: "three real within-case slices; Gaussian sigma [0.45,0.85] slice units; virtual phase [-0.25,0.25] slice units"
+  scope: "first 1k exact baseline identity; thereafter unlabeled-only paired image and detached EMA/LCC hard occupancy re-acquisition; labeled central slice unchanged"
+  checkpoint_contract: "default /home/aiteam/zhengtaoma/UniMatch_35_5_10_Pre10000_Self30000_label7_seed1337_7_labeled/pre_train/unet/unet_best_model.pth, with explicit CLI override allowed; strict net+opt restoration; SHA-256 log; self-training RNG reset; no discovery"
+  validation: "six SliceEq contract tests and all 23 available source-contract tests passed; two data checks skipped because the fixed Linux root is absent locally; py_compile passed; tensor tests blocked because local lightweight Python has no loadable PyTorch"
+  evidence_status: "one archived fixed-seed run: best validation 0.811287 at 24.8k, final validation 0.788273, test Dice 0.832603; exceeds archived CoDA/OBA but essentially ties user-reported UniMatch; gains are case-concentrated and TensorBoard mechanism traces were not supplied"
+
+sliceeq_occ_implementation:
+  hypothesis: H7.2
+  protocol: "experiments/h7_slice_profile_reacquisition/h7_2_fractional_occupancy_protocol.md"
+  train_entry: "../code/train_sliceeq_occ.py"
+  test_entry: "../code/test_sliceeq_occ.py"
+  utility: "../code/utils/sliceeq_occ.py"
+  tests: "../tests/test_sliceeq_occ.py and ../tests/test_sliceeq_occ_contract.py"
+  experiment_default: "SliceEqOcc_PROMISE12"
+  scope: "first 1k exact baseline identity; then one student forward with 12 original labeled, 12 exact-GT reacquired labeled, and 12 detached-LCC reacquired unlabeled inputs; retain full fractional occupancy for both reacquired targets"
+  loss: "Lsup=0.5*(original hard CE+Dice + reacquired labeled soft CE+Dice); L=Lsup+inherited_lambda*reacquired unlabeled soft CE+Dice"
+  profile: "unchanged from v1: radius 1, sigma [0.45,0.85], phase [-0.25,0.25]; independent seeded labeled/unlabeled profile RNG streams"
+  inference: "unchanged 2D U-Net; strict exact checkpoint; prediction NIfTI saving defaults False through --save_result/--save_results alias; checkpoint auto-search False"
+  validation: "new sources pass py_compile and Ruff E9/F checks; six new contract tests and 23 cross-version source-contract tests pass; v1 hashes unchanged; tensor tests are written but blocked locally by the Windows PyTorch c10.dll initialization failure"
+  evidence_status: "implementation only; no SliceEqOcc training or test metric produced"
+
+bmer_implementation:
+  protocol: "experiments/h5_boundary_evidence_resynthesis/implementation_protocol.md"
+  status: "ARCHIVED; USER DECLINED CORRECTION; NO FURTHER BMER ACTION"
+  scope: "BMER parallel input-only training/test entries remain archived and unchanged; CoDA was later amended only for shared-checkpoint initialization"
+  defaults: "radius=8; sectors=16; position_bins=3; probability=0.5; strength=[0.5,1.0]; min_foreground=32; bank_batch=24"
+  identified_confound: "unaugmented donor sectors are aligned by absolute image angle to recipient sectors after random rotation/flip"
+  final_allowed_action: "none; retain code and negative artifacts only for provenance"
+
+review:
+  path: "reviews/bmer_semantic_review.md"
+  type: "manual six-dimension semantic review; not an ARA Seal"
+  outcome: "Provisional Accept as a research plan; authorize Stage-A only"
+  major_risks: "unverified mechanism; GT-contour leakage; teacher-mask measurement bias"
 
 workspace:
   findings: "findings.md"

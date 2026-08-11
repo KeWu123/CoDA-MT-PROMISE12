@@ -21,7 +21,7 @@ SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 
 parser = argparse.ArgumentParser()
 parser.add_argument('--root_path', type=str,
-                    default='E:/Desktop/PROMISE12',
+                    default='/home/aiteam/zhengtaoma/Baseline/data/PROMISE12_h5_training_source',
                     help='dataset root path')
 parser.add_argument('--exp', type=str,
                     default='CoDA_MT_PROMISE12',

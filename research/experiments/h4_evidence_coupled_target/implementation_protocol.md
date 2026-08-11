@@ -1,5 +1,13 @@
 # H4 CoDA-MT Implementation Protocol
 
+## 2026-08-11 shared-checkpoint amendment
+
+Prospective CoDA reruns no longer execute a separate supervised-pretraining stage.
+`train_coda.py` defaults to the same fixed Baseline Pre10000 checkpoint used by OBA and
+SliceEq, strictly restores `net+opt`, records SHA-256, resets the self-training RNG, and runs
+only Self30000. This is fairness infrastructure and does not change the CoDA augmentation or
+target formulation. The archived CoDA result predates the amendment.
+
 Status: **locked before implementation**  
 Date: 2026-08-10  
 Experiment type: confirmatory infrastructure; no metric result is claimed by this commit.
@@ -69,4 +77,3 @@ After moving the independent folder to the Linux data environment:
 2. run B1 severity diagnostic;
 3. run B2--B6 only after B0/B1 sanity checks pass;
 4. use the same fixed list hashes and seeds for every comparison.
-

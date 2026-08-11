@@ -106,3 +106,17 @@ python test_coda.py
 ```text
 ../model/CoDA_MT_PROMISE12_7_labeled/self_train/unet/unet_best_model.pth
 ```
+
+## Shared Pre10000 checkpoint update
+
+The current `train_coda.py` no longer reruns supervised pretraining. It strictly loads
+the same fixed Baseline Pre10000 checkpoint used by OBA and SliceEq, restores both
+`net` and `opt`, logs SHA-256, resets the self-training RNG, and runs only Self30000:
+
+```text
+/home/aiteam/zhengtaoma/UniMatch_35_5_10_Pre10000_Self30000_label7_seed1337_7_labeled/pre_train/unet/unet_best_model.pth
+```
+
+Normal launch remains `python train_coda.py` from `code/`. The
+`--pretrained_checkpoint` argument may override a relocated file, but no checkpoint
+search or fallback is performed.
