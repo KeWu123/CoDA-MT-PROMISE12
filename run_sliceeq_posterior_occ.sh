@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+DATA_ROOT="${DATA_ROOT:-${ROOT}/data/PROMISE12_h5}"
+PRETRAINED_CHECKPOINT="${PRETRAINED_CHECKPOINT:-}"
+EXP_NAME="${EXP_NAME:-SliceEqPosteriorOcc_35_5_10_Pre10000_Self30000_label7_seed1337}"
+GPU="${GPU:-0}"
+DETACH="${DETACH:-1}"
+RUN_TAG="${RUN_TAG:-$(date +%Y%m%d_%H%M%S)}"
+LOG_DIR="${ROOT}/server_logs"
+LOG_FILE="${LOG_DIR}/sliceeq_posterior_occ_${RUN_TAG}.log"
+
+[[ -f "${DATA_ROOT}/train_slices.list" ]] || { echo "Missing PROMISE12 data: ${DATA_ROOT}" >&2; exit 2; }
+[[ -n "${PRETRAINED_CHECKPOINT}" ]] || { echo "Set PRETRAINED_CHECKPOINT to the same label-7 Pre10000 net+opt checkpoint used by SliceEqOcc." >&2; exit 2; }
+[[ -f "${PRETRAINED_CHECKPOINT}" ]] || { echo "Missing Pre10000 checkpoint: ${PRETRAINED_CHECKPOINT}" >&2; exit 2; }
+case "${PRETRAINED_CHECKPOINT}" in
+  *7_labeled*|*label7*|*7label*) ;;
+  *) echo "Refusing ambiguous checkpoint without a label-7 marker: ${PRETRAINED_CHECKPOINT}" >&2; exit 2 ;;
+esac
+
+mkdir -p "${LOG_DIR}"
+cd "${ROOT}/code"
+ARGS=(python -u "${ROOT}/code/train_sliceeq_occ_posterior.py" --root_path "${DATA_ROOT}" --pretrained_checkpoint "${PRETRAINED_CHECKPOINT}" --exp "${EXP_NAME}" --max_iterations 30000 --batch_size 24 --labeled_bs 12 --labelnum 7 --seed 1337)
+if [[ "${DETACH}" == "1" ]]; then
+  nohup env CUDA_VISIBLE_DEVICES="${GPU}" "${ARGS[@]}" >"${LOG_FILE}" 2>&1 </dev/null &
+  echo "Started SliceEqPosteriorOcc: PID=$!"
+  echo "Log: ${LOG_FILE}"
+else
+  CUDA_VISIBLE_DEVICES="${GPU}" "${ARGS[@]}" 2>&1 | tee "${LOG_FILE}"
+fi
