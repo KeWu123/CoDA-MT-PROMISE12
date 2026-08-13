@@ -1,9 +1,8 @@
-"""Ablation entry for fractional-occupancy SliceEq.
+"""Incremental ablations for fractional-occupancy SliceEq.
 
-This is an independent successor to ``train_sliceeq.py``. After the inherited
-1k identity warmup it preserves the original labeled center anchor, adds one
-exact-GT re-acquired labeled view, and supervises both labeled and unlabeled
-re-acquired views with the full slice-profile-weighted tissue occupancy.
+After the inherited 1k identity warmup, the main chain adds one component at a
+time: image-only re-acquisition, aligned fractional occupancy, then an exact-GT
+re-acquired labeled anchor. ``hard_targets`` remains a mechanism control.
 """
 
 import argparse
@@ -87,9 +86,45 @@ parser.add_argument('--sliceeq_phase_max', type=float, default=0.25,
                     help='maximum virtual center shift in slice units')
 parser.add_argument(
     '--occ_ablation', type=str, default='full',
-    choices=['full', 'no_labeled_reacq', 'hard_targets', 'image_only'],
+    choices=['full', 'aligned_occ', 'no_labeled_reacq', 'hard_targets',
+             'image_only'],
     help='controlled SliceEqOcc ablation branch')
 args = parser.parse_args()
+
+
+ABLATION_COMPONENTS = {
+    # M1: image slab augmentation with the unchanged center-slice target.
+    'image_only': {
+        'target_mode': 'center',
+        'use_labeled_reacq': False,
+    },
+    # M2: acquisition-aligned fractional supervision on unlabeled data.
+    'aligned_occ': {
+        'target_mode': 'fractional',
+        'use_labeled_reacq': False,
+    },
+    # Backward-compatible name for checkpoints/scripts created before M2 was
+    # given an explicit incremental-stage name.
+    'no_labeled_reacq': {
+        'target_mode': 'fractional',
+        'use_labeled_reacq': False,
+    },
+    # Additional mechanism control, not a stage in the incremental chain.
+    'hard_targets': {
+        'target_mode': 'hard',
+        'use_labeled_reacq': True,
+    },
+    # M3: M2 plus the exact-GT re-acquired labeled anchor.
+    'full': {
+        'target_mode': 'fractional',
+        'use_labeled_reacq': True,
+    },
+}
+
+
+def _ablation_components(name):
+    """Return a copy so the locked experiment definition cannot be mutated."""
+    return dict(ABLATION_COMPONENTS[name])
 
 
 def _import_locked_training_base():
@@ -148,6 +183,7 @@ def self_train(flags, pretrained_checkpoint, snapshot_path):
     num_classes = flags.num_classes
     batch_size = flags.batch_size
     max_iterations = flags.max_iterations
+    components = _ablation_components(flags.occ_ablation)
 
     def create_model(ema=False):
         network = base.UNet(in_chns=1, class_num=num_classes).cuda()
@@ -202,7 +238,7 @@ def self_train(flags, pretrained_checkpoint, snapshot_path):
         flags.sliceeq_phase_min, flags.sliceeq_phase_max)
     logging.info(
         'SliceEqOcc ablation: %s', flags.occ_ablation)
-    if flags.occ_ablation == 'no_labeled_reacq':
+    if not components['use_labeled_reacq']:
         logging.info(
             'SliceEqOcc effective student batch after warmup: 24 '
             '(12 original-L + 12 reacquired-U)')
@@ -210,9 +246,17 @@ def self_train(flags, pretrained_checkpoint, snapshot_path):
         logging.info(
             'SliceEqOcc effective student batch after warmup: 36 '
             '(12 original-L + 12 reacquired-L + 12 reacquired-U)')
-    logging.info(
-        'SliceEqOcc objective: Lsup=0.5*(L_original_hard + '
-        'L_reacquired_labeled_soft); total=Lsup+lambda*L_unlabeled_soft')
+    logging.info('SliceEqOcc components: target_mode=%s, '
+                 'use_labeled_reacq=%s', components['target_mode'],
+                 components['use_labeled_reacq'])
+    if components['use_labeled_reacq']:
+        logging.info(
+            'SliceEqOcc objective: Lsup=0.5*(L_original_hard + '
+            'L_reacquired_labeled); total=Lsup+lambda*L_unlabeled')
+    else:
+        logging.info(
+            'SliceEqOcc objective: Lsup=L_original_hard; '
+            'total=Lsup+lambda*L_unlabeled')
     logging.info(
         'SliceEqOcc profile RNG seeds: unlabeled=%d, labeled=%d',
         flags.seed, flags.seed + 1)
@@ -347,14 +391,14 @@ def self_train(flags, pretrained_checkpoint, snapshot_path):
                             unlabeled_stack, pseudo_stack,
                             unlabeled_weights, num_classes)
 
-                    if flags.occ_ablation == 'hard_targets':
+                    if components['target_mode'] == 'hard':
                         labeled_occupancy = _one_hot(
                             labeled_hard_target, num_classes,
                             volume_batch.dtype)
                         unlabeled_occupancy = _one_hot(
                             unlabeled_hard_target, num_classes,
                             volume_batch.dtype)
-                    elif flags.occ_ablation == 'image_only':
+                    elif components['target_mode'] == 'center':
                         labeled_occupancy = _one_hot(
                             labeled_labels, num_classes, volume_batch.dtype)
                         unlabeled_occupancy = _one_hot(
@@ -383,7 +427,7 @@ def self_train(flags, pretrained_checkpoint, snapshot_path):
                             unlabeled_occupancy,
                             pseudo_stack[:, center])))
 
-                if flags.occ_ablation == 'no_labeled_reacq':
+                if not components['use_labeled_reacq']:
                     student_batch = torch.cat(
                         (labeled_images, unlabeled_reacquired_images), dim=0)
                     outputs = _logits(model(student_batch))

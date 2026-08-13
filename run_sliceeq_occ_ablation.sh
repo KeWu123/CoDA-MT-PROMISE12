@@ -3,8 +3,8 @@ set -Eeuo pipefail
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 DATA_ROOT="${DATA_ROOT:-${ROOT}/data/PROMISE12_h5}"
 PRETRAINED_CHECKPOINT="${PRETRAINED_CHECKPOINT:-}"
-OCC_ABLATION="${OCC_ABLATION:-hard_targets}"
-EXP_NAME="${EXP_NAME:-SliceEqOccAblation_${OCC_ABLATION}_35_5_10_Pre10000_Self30000_label7_seed1337}"
+OCC_ABLATION="${OCC_ABLATION:-image_only}"
+EXP_NAME="${EXP_NAME:-SliceEqOccIncremental_${OCC_ABLATION}_35_5_10_Pre10000_Self30000_label7_seed1337}"
 GPU="${GPU:-0}"
 DETACH="${DETACH:-1}"
 RUN_TAG="${RUN_TAG:-$(date +%Y%m%d_%H%M%S)}"
@@ -12,7 +12,7 @@ LOG_DIR="${ROOT}/server_logs"
 LOG_FILE="${LOG_DIR}/sliceeq_occ_ablation_${OCC_ABLATION}_${RUN_TAG}.log"
 
 case "${OCC_ABLATION}" in
-  full|no_labeled_reacq|hard_targets|image_only) ;;
+  full|aligned_occ|no_labeled_reacq|hard_targets|image_only) ;;
   *) echo "Unsupported OCC_ABLATION=${OCC_ABLATION}" >&2; exit 2 ;;
 esac
 [[ -f "${DATA_ROOT}/train_slices.list" ]] || { echo "Missing PROMISE12 data: ${DATA_ROOT}" >&2; exit 2; }

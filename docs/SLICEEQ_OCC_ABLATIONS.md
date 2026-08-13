@@ -1,19 +1,37 @@
-# SliceEqOcc ablation runs
+# SliceEqOcc incremental ablations
 
-These ablations keep the locked 7-label PROMISE12 protocol: 35/5/10 split, first 7 labeled cases, 191 labeled slices, seed 1337, batch 24/12, Self30000, and the same shared label-7 Pre10000 `net+opt` checkpoint.
+All runs keep the locked 7-label PROMISE12 protocol: 35/5/10 split, the first
+7 labeled cases (191 slices), seed 1337, loader batch 24/12, Self30000, and the
+same label-7 Pre10000 `net+opt` checkpoint.
 
-The original `code/train_sliceeq_occ.py` full-method entry is not modified. The ablation entry is `code/train_sliceeq_occ_ablation.py`.
+The primary evidence is now a cumulative chain. Each row adds exactly one
+mechanism to the preceding row after the common 1k identity warmup.
 
-| `OCC_ABLATION` | Meaning | Question answered |
-|---|---|---|
-| `full` | Same logic as SliceEqOcc | Sanity check for the ablation launcher |
-| `no_labeled_reacq` | Remove the exact-GT re-acquired labeled view | Is the labeled occupancy anchor necessary? |
-| `hard_targets` | Re-acquired image, but harden profile occupancy | Is fractional occupancy necessary? |
-| `image_only` | Re-acquired image, but supervise with center-slice targets | Is the gain only from image slab augmentation? |
+| Stage | `OCC_ABLATION` | Re-acquired U image | Aligned fractional U target | Re-acquired labeled GT anchor |
+|---|---|---:|---:|---:|
+| M0 | PosteriorOcc baseline (existing result) | no | no | no |
+| M1 | `image_only` | yes | no; center Teacher mask | no |
+| M2 | `aligned_occ` | yes | yes | no |
+| M3 | `full` | yes | yes | yes |
 
-Recommended main ablations to run, because SliceEq v1 already covers hard paired image/target re-acquisition: `hard_targets`, `image_only`, and `no_labeled_reacq`.
+The expected comparison is `M0 -> M1 -> M2 -> M3`. It separately answers
+whether image augmentation helps, whether acquisition-aligned fractional
+occupancy adds value, and whether the exact-GT labeled anchor adds value.
 
-## Train one ablation
+`hard_targets` is an additional targeted control, not a cumulative stage. It
+uses the full M3 view layout but hardens the aligned occupancies to one-hot
+targets. Comparing it directly with `full` tests fractional versus hard target
+supervision under otherwise matched conditions.
+
+`no_labeled_reacq` remains accepted as a backward-compatible alias for
+`aligned_occ`, so old commands and checkpoint names still work.
+
+New runs use the `SliceEqOccIncremental_*` experiment prefix. This deliberately
+avoids mixing the revised M1 semantics with checkpoints produced by the old
+`SliceEqOccAblation_image_only_*` branch, which included a labeled re-acquired
+view and therefore was not a clean image-only stage.
+
+## Train one stage
 
 ```bash
 cd ~/Documents/CoDA-MT-PROMISE12
@@ -23,24 +41,24 @@ PRE7="$HOME/Documents/Updated_code/model/UniMatch_35_5_10_Pre10000_Self30000_lab
 
 DATA_ROOT="$HOME/Documents/Updated_code/data/PROMISE12_h5" \
 PRETRAINED_CHECKPOINT="$PRE7" \
-OCC_ABLATION="hard_targets" \
+OCC_ABLATION="image_only" \
 GPU=0 DETACH=1 \
 bash run_sliceeq_occ_ablation.sh
 ```
 
-Progress:
+Run the chain one experiment at a time by changing `OCC_ABLATION` in this
+order: `image_only`, `aligned_occ`, `full`. Run `hard_targets` afterward as the
+mechanism control. M0 is the existing PosteriorOcc baseline and is not rerun by
+this ablation launcher.
 
-```bash
-tail -f "$(ls -t server_logs/sliceeq_occ_ablation_hard_targets_*.log | head -n 1)"
-```
-
-## Test one ablation
+## Test one stage
 
 ```bash
 cd ~/Documents/CoDA-MT-PROMISE12/code
 conda activate my
 
-EXP="SliceEqOccAblation_hard_targets_35_5_10_Pre10000_Self30000_label7_seed1337"
+STAGE="aligned_occ"
+EXP="SliceEqOccIncremental_${STAGE}_35_5_10_Pre10000_Self30000_label7_seed1337"
 
 CUDA_VISIBLE_DEVICES=0 python test_sliceeq_occ.py \
   --root_path "$HOME/Documents/Updated_code/data/PROMISE12_h5" \
@@ -50,16 +68,32 @@ CUDA_VISIBLE_DEVICES=0 python test_sliceeq_occ.py \
   --auto_find_checkpoint False
 ```
 
-## Suggested run order
+Report M0--M3 in one table. Compare `hard_targets` only against M3/full; do not
+present it as another step in the cumulative chain.
 
-Run one experiment at a time on the GPU:
+## Run the remaining M2 and M3 automatically
 
-1. `hard_targets`
-2. `image_only`
-3. `no_labeled_reacq`
+If M0 and M1 are already complete, this command runs only M2 and M3 in strict
+sequence. Each stage is tested immediately after training; M3 starts only if
+M2 training and testing both succeed.
 
-Interpretation against your current 7-label result:
+```bash
+cd ~/Documents/CoDA-MT-PROMISE12
+conda activate my
 
-- If `hard_targets` is close to full SliceEqOcc, fractional occupancy is not the key.
-- If `image_only` is close to full SliceEqOcc, the method may mostly be image augmentation.
-- If `no_labeled_reacq` drops, the exact-GT re-acquired labeled anchor is important.
+PRE7="$HOME/Documents/Updated_code/model/UniMatch_35_5_10_Pre10000_Self30000_label7_seed1337_7_labeled/pre_train/unet/unet_best_model.pth"
+
+DATA_ROOT="$HOME/Documents/Updated_code/data/PROMISE12_h5" \
+PRETRAINED_CHECKPOINT="$PRE7" GPU=0 DETACH=1 \
+bash run_sliceeq_occ_m2_m3_pipeline.sh
+```
+
+The command prints one pipeline PID and log path. Follow it with:
+
+```bash
+tail -f server_logs/sliceeq_occ_m2_m3_pipeline_*.log
+```
+
+By default the pipeline refuses to reuse an existing M2 or M3 experiment
+directory. Set `ALLOW_EXISTING=1` only when reusing that directory is
+intentional. Set `DETACH=0` to keep the complete pipeline in the foreground.
