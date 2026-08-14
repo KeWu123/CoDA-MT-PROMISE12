@@ -3,15 +3,17 @@
 ## Current runnable workflows
 
 The repository keeps the historical research branches for traceability, but
-the two current server workflows are intentionally small:
+the three current server workflows are intentionally small:
 
 1. `run_sliceeq_occ_m0_m1_pipeline.sh` trains and tests the corrected M0
    `baseline`, then M1 `image_only`.
 2. `run_sliceeq_occ_oaac_pipeline.sh` trains the latest SliceEqOcc-OAAC and
    tests only its validation-selected `unet_best_model.pth`.
+3. `run_sliceeq_occ_oaac_next_pair.sh` sequentially runs label7 MP-OAAC and
+   original OAAC at label11, testing only each validation-selected checkpoint.
 
-Both scripts require the same label-7 Pre10000 `net+opt` checkpoint. From the
-repository root, each complete workflow is one command:
+The first two scripts require the same label-7 Pre10000 `net+opt` checkpoint.
+From the repository root, each complete workflow is one command:
 
 ```bash
 DATA_ROOT="$HOME/Documents/Updated_code/data/PROMISE12_h5" PRETRAINED_CHECKPOINT="$HOME/Documents/Updated_code/model/UniMatch_35_5_10_Pre10000_Self30000_label7_seed1337_7_labeled/pre_train/unet/unet_best_model.pth" GPU=0 DETACH=1 bash run_sliceeq_occ_m0_m1_pipeline.sh
@@ -54,6 +56,13 @@ post-hoc test-selected development oracle because multiple checkpoints were
 queried. It is not an unbiased primary result; fresh hidden/external
 evaluation with a frozen selector and matched multi-seed controls is required
 for the paper's main table.
+
+The next locked pair is available through
+`run_sliceeq_occ_oaac_next_pair.sh`: label7 MP-OAAC tests a single
+moment-preserving refinement of the appearance operator, followed by the
+original OAAC at label11. Both stages test only the validation-selected best
+checkpoint. See
+[`docs/SLICEEQ_OCC_OAAC_NEXT_PAIR.md`](docs/SLICEEQ_OCC_OAAC_NEXT_PAIR.md).
 
 CoDA-MT（Corruption-aware Data–Target Coupling Mean Teacher）是一个面向
 PROMISE12 半监督前列腺 MRI 分割的研究实现。它建立在去除 Copy-Paste 后的
