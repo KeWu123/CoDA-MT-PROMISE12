@@ -8,6 +8,25 @@ overwritten. See `docs/SLICEEQ_OCC_README.md`. The new test entry defaults to
 `--save_result False` (with `--save_results` as an alias) and disables
 checkpoint auto-search.
 
+## SliceEqOcc-OAAC research release
+
+The repository now includes the OAAC successor used in the current
+SliceEqOcc study. OAAC keeps the locked SliceEqOcc network, fractional
+occupancy targets, 36-view student batch, validation rule and single-slice
+inference path. Its only method change is an ordered, coordinate-preserving
+appearance perturbation on the post-acquisition unlabeled student view.
+
+- [Method, implementation, and experiment contract](docs/SLICEEQ_OCC_OAAC_README.md)
+- [Detailed model principle and CVPR paper guide](docs/SLICEEQ_OCC_OAAC_MODEL_AND_PAPER_GUIDE.md)
+- [CVPR outline and claim-evidence ledger](research/paper/sliceeq_occ_cvpr_outline_2026-08-13.md)
+- [OAAC result manifest](research/experiments/h7_slice_profile_reacquisition/results/sliceeq_occ_oaac_external_run_2026-08-14/result_manifest.md)
+
+The reported `0.849538` PROMISE12 Dice is transparently classified as a
+post-hoc test-selected development oracle because multiple checkpoints were
+queried. It is not an unbiased primary result; fresh hidden/external
+evaluation with a frozen selector and matched multi-seed controls is required
+for the paper's main table.
+
 CoDA-MT（Corruption-aware Data–Target Coupling Mean Teacher）是一个面向
 PROMISE12 半监督前列腺 MRI 分割的研究实现。它建立在去除 Copy-Paste 后的
 BCP/Mean Teacher baseline 上，保持原有 2D U-Net、数据划分、采样器和训练日程，

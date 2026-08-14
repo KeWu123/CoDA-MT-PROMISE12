@@ -1,6 +1,11 @@
 __pycache__/
 *.py[cod]
 *.log
+log.txt
+training_log.txt
+*_log.txt
+performance.txt
+*performance*.txt
 .idea/
 .vscode/
 .pytest_cache/
