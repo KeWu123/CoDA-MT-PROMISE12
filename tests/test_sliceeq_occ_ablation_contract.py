@@ -13,10 +13,14 @@ class SliceEqOccAblationContractTest(unittest.TestCase):
     def test_ablation_choices_are_locked(self):
         tree = ast.parse(TRAIN.read_text(encoding='utf-8'))
         source = TRAIN.read_text(encoding='utf-8')
-        self.assertIn("choices=['full', 'aligned_occ', 'no_labeled_reacq', 'hard_targets',", source)
+        self.assertIn("choices=['baseline', 'image_only', 'aligned_occ', 'full',", source)
         self.assertIn("components['target_mode'] == 'hard'", source)
         self.assertIn("components['target_mode'] == 'center'", source)
         self.assertIn("not components['use_labeled_reacq']", source)
+        self.assertIn("if components['teacher_uses_neighbors']", source)
+        self.assertIn('ema_model(unlabeled_images)', source)
+        self.assertIn("if components['reacquire_unlabeled_image']", source)
+        self.assertIn('unlabeled_reacquired_images = unlabeled_images', source)
         self.assertIsNotNone(tree)
 
     def test_incremental_chain_adds_exactly_one_component(self):
@@ -32,21 +36,41 @@ class SliceEqOccAblationContractTest(unittest.TestCase):
                      str(TRAIN), 'exec'), namespace)
         components = namespace['ABLATION_COMPONENTS']
 
+        self.assertEqual(components['baseline'], {
+            'target_mode': 'center',
+            'reacquire_unlabeled_image': False,
+            'teacher_uses_neighbors': False,
+            'use_labeled_reacq': False})
         self.assertEqual(components['image_only'], {
-            'target_mode': 'center', 'use_labeled_reacq': False})
+            'target_mode': 'center',
+            'reacquire_unlabeled_image': True,
+            'teacher_uses_neighbors': False,
+            'use_labeled_reacq': False})
         self.assertEqual(components['aligned_occ'], {
-            'target_mode': 'fractional', 'use_labeled_reacq': False})
+            'target_mode': 'fractional',
+            'reacquire_unlabeled_image': True,
+            'teacher_uses_neighbors': True,
+            'use_labeled_reacq': False})
         self.assertEqual(components['full'], {
-            'target_mode': 'fractional', 'use_labeled_reacq': True})
+            'target_mode': 'fractional',
+            'reacquire_unlabeled_image': True,
+            'teacher_uses_neighbors': True,
+            'use_labeled_reacq': True})
         self.assertEqual(
             components['no_labeled_reacq'], components['aligned_occ'])
         self.assertEqual(components['hard_targets'], {
-            'target_mode': 'hard', 'use_labeled_reacq': True})
+            'target_mode': 'hard',
+            'reacquire_unlabeled_image': True,
+            'teacher_uses_neighbors': True,
+            'use_labeled_reacq': True})
 
     def test_runner_uses_shared_label7_protocol(self):
         source = RUNNER.read_text(encoding='utf-8')
         self.assertIn('OCC_ABLATION="${OCC_ABLATION:-image_only}"', source)
         self.assertIn('SliceEqOccIncremental_${OCC_ABLATION}', source)
+        self.assertIn(
+            'baseline|image_only|aligned_occ|full|no_labeled_reacq|hard_targets',
+            source)
         self.assertIn('--labelnum 7', source)
         self.assertIn('--max_iterations 30000', source)
         self.assertIn('*7_labeled*|*label7*|*7label*', source)
@@ -54,7 +78,8 @@ class SliceEqOccAblationContractTest(unittest.TestCase):
 
     def test_document_names_required_runs(self):
         source = DOC.read_text(encoding='utf-8')
-        for name in ('image_only', 'aligned_occ', 'full', 'hard_targets'):
+        for name in ('baseline', 'image_only', 'aligned_occ', 'full',
+                     'hard_targets', 'PosteriorOcc'):
             self.assertIn(name, source)
 
     def test_m2_m3_pipeline_trains_then_tests_in_order(self):

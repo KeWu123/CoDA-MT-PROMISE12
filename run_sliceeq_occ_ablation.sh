@@ -12,7 +12,7 @@ LOG_DIR="${ROOT}/server_logs"
 LOG_FILE="${LOG_DIR}/sliceeq_occ_ablation_${OCC_ABLATION}_${RUN_TAG}.log"
 
 case "${OCC_ABLATION}" in
-  full|aligned_occ|no_labeled_reacq|hard_targets|image_only) ;;
+  baseline|image_only|aligned_occ|full|no_labeled_reacq|hard_targets) ;;
   *) echo "Unsupported OCC_ABLATION=${OCC_ABLATION}" >&2; exit 2 ;;
 esac
 [[ -f "${DATA_ROOT}/train_slices.list" ]] || { echo "Missing PROMISE12 data: ${DATA_ROOT}" >&2; exit 2; }

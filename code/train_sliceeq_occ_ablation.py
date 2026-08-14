@@ -86,37 +86,54 @@ parser.add_argument('--sliceeq_phase_max', type=float, default=0.25,
                     help='maximum virtual center shift in slice units')
 parser.add_argument(
     '--occ_ablation', type=str, default='full',
-    choices=['full', 'aligned_occ', 'no_labeled_reacq', 'hard_targets',
-             'image_only'],
+    choices=['baseline', 'image_only', 'aligned_occ', 'full',
+             'no_labeled_reacq', 'hard_targets'],
     help='controlled SliceEqOcc ablation branch')
 args = parser.parse_args()
 
 
 ABLATION_COMPONENTS = {
+    # M0: inherited EMA/LCC hard-pseudo-label self-training.
+    'baseline': {
+        'target_mode': 'center',
+        'reacquire_unlabeled_image': False,
+        'teacher_uses_neighbors': False,
+        'use_labeled_reacq': False,
+    },
     # M1: image slab augmentation with the unchanged center-slice target.
     'image_only': {
         'target_mode': 'center',
+        'reacquire_unlabeled_image': True,
+        'teacher_uses_neighbors': False,
         'use_labeled_reacq': False,
     },
     # M2: acquisition-aligned fractional supervision on unlabeled data.
     'aligned_occ': {
         'target_mode': 'fractional',
+        'reacquire_unlabeled_image': True,
+        'teacher_uses_neighbors': True,
         'use_labeled_reacq': False,
     },
     # Backward-compatible name for checkpoints/scripts created before M2 was
     # given an explicit incremental-stage name.
     'no_labeled_reacq': {
         'target_mode': 'fractional',
+        'reacquire_unlabeled_image': True,
+        'teacher_uses_neighbors': True,
         'use_labeled_reacq': False,
     },
     # Additional mechanism control, not a stage in the incremental chain.
     'hard_targets': {
         'target_mode': 'hard',
+        'reacquire_unlabeled_image': True,
+        'teacher_uses_neighbors': True,
         'use_labeled_reacq': True,
     },
     # M3: M2 plus the exact-GT re-acquired labeled anchor.
     'full': {
         'target_mode': 'fractional',
+        'reacquire_unlabeled_image': True,
+        'teacher_uses_neighbors': True,
         'use_labeled_reacq': True,
     },
 }
@@ -165,8 +182,8 @@ def _validate_args(flags):
     locked._validate_args(flags)
     if flags.batch_size != 24 or flags.labeled_bs != 12:
         raise ValueError(
-            'SliceEqOcc final recipe expects effective student batch 36; '
-            'keep loader batch_size=24 and labeled_bs=12')
+            'SliceEqOcc ablations require the locked loader batch_size=24 '
+            'and labeled_bs=12')
 
 
 def _one_hot(labels, num_classes, dtype):
@@ -176,6 +193,13 @@ def _one_hot(labels, num_classes, dtype):
 
 def _prefixed(prefix, values):
     return {prefix + name: value for name, value in values.items()}
+
+
+def _identity_profile(batch_size, stack_size, center, reference):
+    weights = reference.new_zeros((batch_size, stack_size))
+    weights[:, center] = 1.0
+    zeros = reference.new_zeros(batch_size)
+    return weights, zeros, zeros
 
 
 def self_train(flags, pretrained_checkpoint, snapshot_path):
@@ -238,7 +262,11 @@ def self_train(flags, pretrained_checkpoint, snapshot_path):
         flags.sliceeq_phase_min, flags.sliceeq_phase_max)
     logging.info(
         'SliceEqOcc ablation: %s', flags.occ_ablation)
-    if not components['use_labeled_reacq']:
+    if flags.occ_ablation == 'baseline':
+        logging.info(
+            'SliceEqOcc effective student batch after warmup: 24 '
+            '(12 original-L + 12 original-U)')
+    elif not components['use_labeled_reacq']:
         logging.info(
             'SliceEqOcc effective student batch after warmup: 24 '
             '(12 original-L + 12 reacquired-U)')
@@ -246,9 +274,13 @@ def self_train(flags, pretrained_checkpoint, snapshot_path):
         logging.info(
             'SliceEqOcc effective student batch after warmup: 36 '
             '(12 original-L + 12 reacquired-L + 12 reacquired-U)')
-    logging.info('SliceEqOcc components: target_mode=%s, '
-                 'use_labeled_reacq=%s', components['target_mode'],
-                 components['use_labeled_reacq'])
+    logging.info(
+        'SliceEqOcc components: target_mode=%s, reacquire_U_image=%s, '
+        'teacher_uses_neighbors=%s, use_labeled_reacq=%s',
+        components['target_mode'],
+        components['reacquire_unlabeled_image'],
+        components['teacher_uses_neighbors'],
+        components['use_labeled_reacq'])
     if components['use_labeled_reacq']:
         logging.info(
             'SliceEqOcc objective: Lsup=0.5*(L_original_hard + '
@@ -355,41 +387,69 @@ def self_train(flags, pretrained_checkpoint, snapshot_path):
                 with torch.no_grad():
                     unlabeled_count, stack_size, channels, height, width = \
                         unlabeled_stack.shape
-                    teacher_inputs = unlabeled_stack.reshape(
-                        unlabeled_count * stack_size, channels,
-                        height, width)
-                    ema_output = _logits(ema_model(teacher_inputs))
-                    pseudo_stack = base.get_masks(
-                        ema_output, nms=1).reshape(
-                            unlabeled_count, stack_size, height, width)
+                    if components['teacher_uses_neighbors']:
+                        teacher_inputs = unlabeled_stack.reshape(
+                            unlabeled_count * stack_size, channels,
+                            height, width)
+                        ema_output = _logits(ema_model(teacher_inputs))
+                        pseudo_stack = base.get_masks(
+                            ema_output, nms=1).reshape(
+                                unlabeled_count, stack_size, height, width)
+                    else:
+                        ema_output = _logits(ema_model(unlabeled_images))
+                        center_pseudo = base.get_masks(ema_output, nms=1)
+                        pseudo_stack = center_pseudo.unsqueeze(1).repeat(
+                            1, stack_size, 1, 1)
 
-                    unlabeled_weights, unlabeled_sigma, unlabeled_phase = \
-                        sample_slice_profiles(
-                        unlabeled_count, offsets,
-                        (flags.sliceeq_sigma_min,
-                         flags.sliceeq_sigma_max),
-                        (flags.sliceeq_phase_min,
-                         flags.sliceeq_phase_max),
-                        device=volume_batch.device,
-                        generator=unlabeled_profile_generator)
-                    labeled_weights, labeled_sigma, labeled_phase = \
-                        sample_slice_profiles(
-                        flags.labeled_bs, offsets,
-                        (flags.sliceeq_sigma_min,
-                         flags.sliceeq_sigma_max),
-                        (flags.sliceeq_phase_min,
-                         flags.sliceeq_phase_max),
-                        device=volume_batch.device,
-                        generator=labeled_profile_generator)
+                    if components['reacquire_unlabeled_image']:
+                        unlabeled_weights, unlabeled_sigma, unlabeled_phase = \
+                            sample_slice_profiles(
+                                unlabeled_count, offsets,
+                                (flags.sliceeq_sigma_min,
+                                 flags.sliceeq_sigma_max),
+                                (flags.sliceeq_phase_min,
+                                 flags.sliceeq_phase_max),
+                                device=volume_batch.device,
+                                generator=unlabeled_profile_generator)
+                        unlabeled_reacquired_images, \
+                            unlabeled_hard_target, unlabeled_occupancy = \
+                            paired_slice_reacquisition(
+                                unlabeled_stack, pseudo_stack,
+                                unlabeled_weights, num_classes)
+                    else:
+                        unlabeled_weights, unlabeled_sigma, unlabeled_phase = \
+                            _identity_profile(
+                                unlabeled_count, stack_size, center,
+                                volume_batch)
+                        unlabeled_reacquired_images = unlabeled_images
+                        unlabeled_hard_target = pseudo_stack[:, center]
+                        unlabeled_occupancy = _one_hot(
+                            unlabeled_hard_target, num_classes,
+                            volume_batch.dtype)
 
-                    labeled_reacquired_images, labeled_hard_target, \
-                        labeled_occupancy = paired_slice_reacquisition(
-                            labeled_stack, labeled_target_stack,
-                            labeled_weights, num_classes)
-                    unlabeled_reacquired_images, unlabeled_hard_target, \
-                        unlabeled_occupancy = paired_slice_reacquisition(
-                            unlabeled_stack, pseudo_stack,
-                            unlabeled_weights, num_classes)
+                    if components['use_labeled_reacq']:
+                        labeled_weights, labeled_sigma, labeled_phase = \
+                            sample_slice_profiles(
+                                flags.labeled_bs, offsets,
+                                (flags.sliceeq_sigma_min,
+                                 flags.sliceeq_sigma_max),
+                                (flags.sliceeq_phase_min,
+                                 flags.sliceeq_phase_max),
+                                device=volume_batch.device,
+                                generator=labeled_profile_generator)
+                        labeled_reacquired_images, labeled_hard_target, \
+                            labeled_occupancy = paired_slice_reacquisition(
+                                labeled_stack, labeled_target_stack,
+                                labeled_weights, num_classes)
+                    else:
+                        labeled_weights, labeled_sigma, labeled_phase = \
+                            _identity_profile(
+                                flags.labeled_bs, stack_size, center,
+                                volume_batch)
+                        labeled_reacquired_images = labeled_images
+                        labeled_hard_target = labeled_labels
+                        labeled_occupancy = _one_hot(
+                            labeled_labels, num_classes, volume_batch.dtype)
 
                     if components['target_mode'] == 'hard':
                         labeled_occupancy = _one_hot(
