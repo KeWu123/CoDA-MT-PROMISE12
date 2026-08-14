@@ -90,6 +90,25 @@ CUDA_VISIBLE_DEVICES=0 python test_sliceeq_occ.py \
 Report M0--M3 in one table. Compare `hard_targets` only against M3/full; do not
 present it as another step in the cumulative chain.
 
+## Run M0 and M1 automatically
+
+This is the primary ablation workflow currently needing a new run. It trains
+M0 and tests its validation-selected checkpoint before starting M1, then prints
+both `performance.txt` files.
+
+```bash
+cd ~/Documents/CoDA-MT-PROMISE12
+conda activate my
+
+DATA_ROOT="$HOME/Documents/Updated_code/data/PROMISE12_h5" PRETRAINED_CHECKPOINT="$HOME/Documents/Updated_code/model/UniMatch_35_5_10_Pre10000_Self30000_label7_seed1337_7_labeled/pre_train/unet/unet_best_model.pth" GPU=0 DETACH=1 bash run_sliceeq_occ_m0_m1_pipeline.sh
+```
+
+Follow it with:
+
+```bash
+tail -f server_logs/sliceeq_occ_m0_m1_pipeline_*.log
+```
+
 ## Run M2 and M3 automatically
 
 The existing pipeline runs only M2 and M3 in strict sequence. Each stage is

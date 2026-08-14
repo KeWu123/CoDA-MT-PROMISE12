@@ -5,7 +5,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 TRAIN = ROOT / 'code' / 'train_sliceeq_occ_ablation.py'
 RUNNER = ROOT / 'run_sliceeq_occ_ablation.sh'
-PIPELINE = ROOT / 'run_sliceeq_occ_m2_m3_pipeline.sh'
+PIPELINE = ROOT / 'run_sliceeq_occ_ablation_pipeline.sh'
+M0_M1_PIPELINE = ROOT / 'run_sliceeq_occ_m0_m1_pipeline.sh'
+M2_M3_PIPELINE = ROOT / 'run_sliceeq_occ_m2_m3_pipeline.sh'
 DOC = ROOT / 'docs' / 'SLICEEQ_OCC_ABLATIONS.md'
 
 
@@ -82,14 +84,22 @@ class SliceEqOccAblationContractTest(unittest.TestCase):
                      'hard_targets', 'PosteriorOcc'):
             self.assertIn(name, source)
 
-    def test_m2_m3_pipeline_trains_then_tests_in_order(self):
+    def test_shared_pipeline_trains_then_tests_in_order(self):
         source = PIPELINE.read_text(encoding='utf-8')
-        self.assertIn('STAGES=(aligned_occ full)', source)
+        self.assertIn('for stage in "${STAGE_LIST[@]}"', source)
         self.assertIn('bash "${ROOT}/run_sliceeq_occ_ablation.sh"', source)
         self.assertIn('python -u test_sliceeq_occ.py', source)
         self.assertIn('unet_best_model.pth', source)
         self.assertIn('performance.txt', source)
         self.assertIn('ALLOW_EXISTING="${ALLOW_EXISTING:-0}"', source)
+
+    def test_stage_wrappers_lock_the_requested_pairs(self):
+        m0_m1 = M0_M1_PIPELINE.read_text(encoding='utf-8')
+        m2_m3 = M2_M3_PIPELINE.read_text(encoding='utf-8')
+        self.assertIn('STAGES="baseline image_only"', m0_m1)
+        self.assertIn('PIPELINE_NAME="m0_m1"', m0_m1)
+        self.assertIn('STAGES="aligned_occ full"', m2_m3)
+        self.assertIn('PIPELINE_NAME="m2_m3"', m2_m3)
 
 
 if __name__ == '__main__':

@@ -11,11 +11,8 @@ DATASET_PATH = ROOT / 'code' / 'dataloaders' / 'sliceeq_dataset.py'
 
 
 def sha256(path):
-    digest = hashlib.sha256()
-    with path.open('rb') as stream:
-        for chunk in iter(lambda: stream.read(1024 * 1024), b''):
-            digest.update(chunk)
-    return digest.hexdigest()
+    source = path.read_text(encoding='utf-8')
+    return hashlib.sha256(source.encode('utf-8')).hexdigest()
 
 
 def parser_defaults(path):

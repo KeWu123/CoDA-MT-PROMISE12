@@ -26,22 +26,25 @@ part of the weak-to-strong training intervention, not a separate L transform.
 From the repository root:
 
 ```bash
-python -m unittest tests.test_sliceeq_oaac tests.test_sliceeq_oaac_contract -v
+python -m unittest discover -s tests -p "test_sliceeq_oaac*.py" -v
 ```
 
-The tensor tests must execute with PyTorch and pass. Then:
+The tensor tests must execute with PyTorch and pass. The complete train-then-test
+workflow is:
 
 ```bash
-cd code
-python train_sliceeq_occ_oaac.py
+DATA_ROOT="$HOME/Documents/Updated_code/data/PROMISE12_h5" PRETRAINED_CHECKPOINT="$HOME/Documents/Updated_code/model/UniMatch_35_5_10_Pre10000_Self30000_label7_seed1337_7_labeled/pre_train/unet/unet_best_model.pth" GPU=0 DETACH=1 bash run_sliceeq_occ_oaac_pipeline.sh
 ```
 
-The entry locks the complete recipe, Pre10000 hash and appearance ranges.
+The entry locks the algorithmic recipe, Pre10000 hash and appearance ranges,
+while `DATA_ROOT` remains machine-specific. The pipeline tests only
+`unet_best_model.pth`; it never searches periodic checkpoints.
 
 ## Strict evaluation
 
 ```bash
 python test_sliceeq_occ_oaac.py \
+  --root_path "$HOME/Documents/Updated_code/data/PROMISE12_h5" \
   --checkpoint_path ../model/SliceEqOccOAAC_PROMISE12_7_labeled/self_train/unet/unet_best_model.pth \
   --auto_find_checkpoint False \
   --save_result False
@@ -60,6 +63,17 @@ clarified that multiple checkpoints were inspected on the local test split and
 the validation-selected checkpoint later can complete the record but cannot
 restore an untouched test; confirmatory evidence requires a fresh hidden,
 external, or outer-fold evaluation.
+
+## Recommended next optimization
+
+Do not tune OAAC ranges against the repeatedly queried 10-case test set. The
+current run already has 100% appearance activity, while validation oscillates
+late under a constant self-training LR of `0.01`. The clean next experiment is
+a preregistered late-training stabilization recipe, applied identically to the
+SliceEqOcc parent and OAAC: cosine or polynomial LR decay over the final stage,
+optionally with late SWA, three matched seeds, and checkpoint selection by
+validation only. Confirm it once on a fresh outer fold or external test. This
+tests an observed optimization weakness without adding another method module.
 
 ## Stop rule
 

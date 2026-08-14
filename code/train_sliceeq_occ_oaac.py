@@ -5,6 +5,7 @@ coordinate-preserving appearance transform. Parent validation and inference are
 reused without modification.
 """
 
+import hashlib
 import logging
 import os
 import sys
@@ -19,8 +20,15 @@ from utils.sliceeq_oaac import ordered_appearance_transform
 EXPECTED_PRETRAINED_SHA256 = (
     '49e8883039a5712102dc17c5277009504b55c232a10a0af1de4d26fbb414b9b9')
 EXPECTED_PARENT_TRAIN_SHA256 = (
-    'f9391d1979eba4b87ec5fc6368bbc376201bcf66e83feb1106ef36efb0ec93e5')
+    '5322dbcda5d5a42f246880cc2e32f8606555d239167017f0b72dfc0b41742984')
 APPEARANCE_SEED = 1339
+
+
+def _normalized_source_sha256(path):
+    """Hash Python source independently of the checkout line endings."""
+    with open(path, 'r', encoding='utf-8', newline=None) as source_file:
+        source = source_file.read()
+    return hashlib.sha256(source.encode('utf-8')).hexdigest()
 
 
 def _import_parent():
@@ -145,9 +153,6 @@ def _oaac_reacquisition_diagnostics(*diagnostic_args, **diagnostic_kwargs):
 def _validate_args(flags):
     parent._validate_args(flags)
     locked_recipe = {
-        'root_path': (
-            '/home/aiteam/zhengtaoma/Baseline/data/'
-            'PROMISE12_h5_training_source'),
         'exp': 'SliceEqOccOAAC_PROMISE12',
         'model': 'unet',
         'max_iterations': 30000,
@@ -277,7 +282,7 @@ def _run_cuda_smoke(device):
 
 if __name__ == '__main__':
     _validate_args(args)
-    parent_hash = parent.locked._sha256(parent.__file__)
+    parent_hash = _normalized_source_sha256(parent.__file__)
     if parent_hash != EXPECTED_PARENT_TRAIN_SHA256:
         raise RuntimeError(
             'H7.13 parent train source changed: expected {}; got {}'.format(
