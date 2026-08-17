@@ -29,11 +29,17 @@ loss, 30k length and inference are unchanged.
 
 ## Run
 
-From the repository `code` directory:
+For a portable Linux run from the repository root, provide the canonical
+PROMISE12 H5 folder and the shared label-7 Pre10000 checkpoint:
 
 ```bash
-python train_sliceeq_occ_oaac_strong.py
+PRE7="$HOME/Documents/Updated_code/model/UniMatch_35_5_10_Pre10000_Self30000_label7_seed1337_7_labeled/pre_train/unet/unet_best_model.pth"
+DATA_ROOT="$HOME/Documents/Updated_code/data/PROMISE12_h5" PRETRAINED_CHECKPOINT="$PRE7" GPU=0 DETACH=1 bash run_sliceeq_occ_oaac_strong.sh
 ```
+
+The data path is portable, while the preflight still locks the actual split,
+HDF5 assets, label budget and training recipe. The launcher automatically
+tests only the validation-selected `unet_best_model.pth` after training.
 
 The output directory is:
 
@@ -47,7 +53,7 @@ plus the unchanged validation-best artifacts.
 Before training on the CUDA machine, run:
 
 ```bash
-python -m unittest tests.test_sliceeq_oaac tests.test_sliceeq_oaac_contract tests.test_sliceeq_oaac_strong_contract -v
+python -m unittest tests.test_sliceeq_oaac tests.test_sliceeq_oaac_strong_portable_contract -v
 ```
 
 Test one explicitly selected checkpoint without auto-search:

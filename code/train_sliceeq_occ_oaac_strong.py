@@ -146,9 +146,6 @@ def _oaac_reacquisition_diagnostics(*diagnostic_args, **diagnostic_kwargs):
 def _validate_args(flags):
     parent._validate_args(flags)
     locked_recipe = {
-        'root_path': (
-            '/home/aiteam/zhengtaoma/Baseline/data/'
-            'PROMISE12_h5_training_source'),
         'exp': 'SliceEqOccOAACStrong_PROMISE12',
         'model': 'unet',
         'max_iterations': 30000,

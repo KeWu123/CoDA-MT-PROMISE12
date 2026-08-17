@@ -3,7 +3,7 @@
 ## Current runnable workflows
 
 The repository keeps the historical research branches for traceability, but
-the three current server workflows are intentionally small:
+the current server workflows are intentionally small:
 
 1. `run_sliceeq_occ_m0_m1_pipeline.sh` trains and tests the corrected M0
    `baseline`, then M1 `image_only`.
@@ -11,6 +11,8 @@ the three current server workflows are intentionally small:
    tests only its validation-selected `unet_best_model.pth`.
 3. `run_sliceeq_occ_oaac_cosine.sh` runs label7 OAAC with a single cosine LR
    convergence intervention and tests only its validation-selected checkpoint.
+4. `run_sliceeq_occ_oaac_strong.sh` runs the validated label7 OAAC Strong
+   1.25x appearance-range calibration and strictly tests `unet_best_model.pth`.
 
 The first two scripts require the same label-7 Pre10000 `net+opt` checkpoint.
 From the repository root, each complete workflow is one command:
