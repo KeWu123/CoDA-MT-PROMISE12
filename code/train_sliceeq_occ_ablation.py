@@ -86,8 +86,9 @@ parser.add_argument('--sliceeq_phase_max', type=float, default=0.25,
                     help='maximum virtual center shift in slice units')
 parser.add_argument(
     '--occ_ablation', type=str, default='full',
-    choices=['baseline', 'image_only', 'aligned_occ', 'full',
-             'no_labeled_reacq', 'hard_targets'],
+    choices=['baseline', 'baseline_36', 'image_only', 'image_only_36',
+             'aligned_occ', 'hard_targets', 'occ_l_only', 'occ_u_only',
+             'full', 'no_labeled_reacq'],
     help='controlled SliceEqOcc ablation branch')
 args = parser.parse_args()
 
@@ -95,47 +96,107 @@ args = parser.parse_args()
 ABLATION_COMPONENTS = {
     # M0: inherited EMA/LCC hard-pseudo-label self-training.
     'baseline': {
-        'target_mode': 'center',
+        'labeled_target_mode': 'center',
+        'unlabeled_target_mode': 'center',
         'reacquire_unlabeled_image': False,
         'teacher_uses_neighbors': False,
         'use_labeled_reacq': False,
+        'reacquire_labeled_image': False,
+    },
+    # Exact compute/view-matched control with a duplicated labeled view.
+    'baseline_36': {
+        'labeled_target_mode': 'center',
+        'unlabeled_target_mode': 'center',
+        'reacquire_unlabeled_image': False,
+        'teacher_uses_neighbors': False,
+        'use_labeled_reacq': True,
+        'reacquire_labeled_image': False,
     },
     # M1: image slab augmentation with the unchanged center-slice target.
     'image_only': {
-        'target_mode': 'center',
+        'labeled_target_mode': 'center',
+        'unlabeled_target_mode': 'center',
         'reacquire_unlabeled_image': True,
         'teacher_uses_neighbors': False,
         'use_labeled_reacq': False,
+        'reacquire_labeled_image': False,
+    },
+    # Full-layout image-only SRA control.
+    'image_only_36': {
+        'labeled_target_mode': 'center',
+        'unlabeled_target_mode': 'center',
+        'reacquire_unlabeled_image': True,
+        'teacher_uses_neighbors': False,
+        'use_labeled_reacq': True,
+        'reacquire_labeled_image': True,
     },
     # M2: acquisition-aligned fractional supervision on unlabeled data.
     'aligned_occ': {
-        'target_mode': 'fractional',
+        'labeled_target_mode': 'center',
+        'unlabeled_target_mode': 'fractional',
         'reacquire_unlabeled_image': True,
         'teacher_uses_neighbors': True,
         'use_labeled_reacq': False,
+        'reacquire_labeled_image': False,
     },
     # Backward-compatible name for checkpoints/scripts created before M2 was
     # given an explicit incremental-stage name.
     'no_labeled_reacq': {
-        'target_mode': 'fractional',
+        'labeled_target_mode': 'center',
+        'unlabeled_target_mode': 'fractional',
         'reacquire_unlabeled_image': True,
         'teacher_uses_neighbors': True,
         'use_labeled_reacq': False,
+        'reacquire_labeled_image': False,
     },
     # Additional mechanism control, not a stage in the incremental chain.
     'hard_targets': {
-        'target_mode': 'hard',
+        'labeled_target_mode': 'hard',
+        'unlabeled_target_mode': 'hard',
         'reacquire_unlabeled_image': True,
         'teacher_uses_neighbors': True,
         'use_labeled_reacq': True,
+        'reacquire_labeled_image': True,
+    },
+    # Factorial controls under the full 36-view paired acquisition layout.
+    'occ_l_only': {
+        'labeled_target_mode': 'fractional',
+        'unlabeled_target_mode': 'hard',
+        'reacquire_unlabeled_image': True,
+        'teacher_uses_neighbors': True,
+        'use_labeled_reacq': True,
+        'reacquire_labeled_image': True,
+    },
+    'occ_u_only': {
+        'labeled_target_mode': 'hard',
+        'unlabeled_target_mode': 'fractional',
+        'reacquire_unlabeled_image': True,
+        'teacher_uses_neighbors': True,
+        'use_labeled_reacq': True,
+        'reacquire_labeled_image': True,
     },
     # M3: M2 plus the exact-GT re-acquired labeled anchor.
     'full': {
-        'target_mode': 'fractional',
+        'labeled_target_mode': 'fractional',
+        'unlabeled_target_mode': 'fractional',
         'reacquire_unlabeled_image': True,
         'teacher_uses_neighbors': True,
         'use_labeled_reacq': True,
+        'reacquire_labeled_image': True,
     },
+}
+
+ABLATION_DISPLAY_NAMES = {
+    'baseline': 'B0 / MT-24',
+    'baseline_36': 'C0 / ViewMatch-36',
+    'image_only': 'Legacy / SRA-U-24',
+    'image_only_36': 'C1 / SRA-Image-36',
+    'aligned_occ': 'Legacy / AFO-U-24',
+    'no_labeled_reacq': 'Legacy / AFO-U-24',
+    'hard_targets': 'C2 / SRA-Hard-36',
+    'occ_l_only': 'F10 / AFO-L-only',
+    'occ_u_only': 'F01 / AFO-U-only',
+    'full': 'C3 / SliceEqOcc',
 }
 
 
@@ -261,7 +322,8 @@ def self_train(flags, pretrained_checkpoint, snapshot_path):
         flags.sliceeq_sigma_min, flags.sliceeq_sigma_max,
         flags.sliceeq_phase_min, flags.sliceeq_phase_max)
     logging.info(
-        'SliceEqOcc ablation: %s', flags.occ_ablation)
+        'SliceEqOcc ablation: %s (%s)', flags.occ_ablation,
+        ABLATION_DISPLAY_NAMES[flags.occ_ablation])
     if flags.occ_ablation == 'baseline':
         logging.info(
             'SliceEqOcc effective student batch after warmup: 24 '
@@ -275,9 +337,12 @@ def self_train(flags, pretrained_checkpoint, snapshot_path):
             'SliceEqOcc effective student batch after warmup: 36 '
             '(12 original-L + 12 reacquired-L + 12 reacquired-U)')
     logging.info(
-        'SliceEqOcc components: target_mode=%s, reacquire_U_image=%s, '
-        'teacher_uses_neighbors=%s, use_labeled_reacq=%s',
-        components['target_mode'],
+        'SliceEqOcc components: target_mode(L/U)=%s/%s, '
+        'reacquire_image(L/U)=%s/%s, teacher_uses_neighbors=%s, '
+        'use_labeled_reacq=%s',
+        components['labeled_target_mode'],
+        components['unlabeled_target_mode'],
+        components['reacquire_labeled_image'],
         components['reacquire_unlabeled_image'],
         components['teacher_uses_neighbors'],
         components['use_labeled_reacq'])
@@ -427,7 +492,8 @@ def self_train(flags, pretrained_checkpoint, snapshot_path):
                             unlabeled_hard_target, num_classes,
                             volume_batch.dtype)
 
-                    if components['use_labeled_reacq']:
+                    if components['use_labeled_reacq'] and \
+                            components['reacquire_labeled_image']:
                         labeled_weights, labeled_sigma, labeled_phase = \
                             sample_slice_profiles(
                                 flags.labeled_bs, offsets,
@@ -451,16 +517,19 @@ def self_train(flags, pretrained_checkpoint, snapshot_path):
                         labeled_occupancy = _one_hot(
                             labeled_labels, num_classes, volume_batch.dtype)
 
-                    if components['target_mode'] == 'hard':
+                    if components['labeled_target_mode'] == 'hard':
                         labeled_occupancy = _one_hot(
                             labeled_hard_target, num_classes,
                             volume_batch.dtype)
+                    elif components['labeled_target_mode'] == 'center':
+                        labeled_occupancy = _one_hot(
+                            labeled_labels, num_classes, volume_batch.dtype)
+
+                    if components['unlabeled_target_mode'] == 'hard':
                         unlabeled_occupancy = _one_hot(
                             unlabeled_hard_target, num_classes,
                             volume_batch.dtype)
-                    elif components['target_mode'] == 'center':
-                        labeled_occupancy = _one_hot(
-                            labeled_labels, num_classes, volume_batch.dtype)
+                    elif components['unlabeled_target_mode'] == 'center':
                         unlabeled_occupancy = _one_hot(
                             pseudo_stack[:, center], num_classes,
                             volume_batch.dtype)

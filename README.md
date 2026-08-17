@@ -15,6 +15,9 @@ the current server workflows are intentionally small:
    1.25x appearance-range calibration and strictly tests `unet_best_model.pth`.
 5. `run_sliceeq_occ_oaac_strong_label11.sh` applies the identical Strong 1.25x
    method to the separately pretrained 11-label budget.
+6. `run_sliceeq_occ_paper_ablation_pipeline.sh` runs the compute/view-matched
+   C0--C3 paper ablation; `run_sliceeq_occ_factorial_pipeline.sh` runs the
+   AFO-L/AFO-U factorial controls.
 
 The first two scripts require the same label-7 Pre10000 `net+opt` checkpoint.
 From the repository root, each complete workflow is one command:

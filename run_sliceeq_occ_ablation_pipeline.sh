@@ -29,7 +29,7 @@ validate_inputs() {
   }
   for stage in "${STAGE_LIST[@]}"; do
     case "${stage}" in
-      baseline|image_only|aligned_occ|full|hard_targets) ;;
+      baseline|baseline_36|image_only|image_only_36|aligned_occ|hard_targets|occ_l_only|occ_u_only|full) ;;
       *) echo "Unsupported ablation stage: ${stage}" >&2; exit 2 ;;
     esac
   done

@@ -1,5 +1,9 @@
 # SliceEqOcc incremental ablations
 
+> 本文件保留早期 M0--M3 增量链。论文主表应使用 compute/view-matched 的 C0--C4
+> 设计与 AFO 2x2 因子消融，见
+> [`SLICEEQ_OCC_PAPER_ABLATION.md`](SLICEEQ_OCC_PAPER_ABLATION.md)。
+
 All runs keep the locked 7-label PROMISE12 protocol: 35/5/10 split, the first
 7 labeled cases (191 slices), seed 1337, loader batch 24/12, Self30000, and the
 same label-7 Pre10000 `net+opt` checkpoint.
