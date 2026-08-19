@@ -431,8 +431,10 @@ def distribution_hash(sigmas, phases, weights, probabilities):
     return hashlib.sha256(encoded).hexdigest()
 
 
-def _read_locked_labeled_training_data(root_path, output_size=(256, 256)):
-    """Read only the locked seven-patient labeled-training prefix.
+def _read_locked_labeled_training_data(
+        root_path, output_size=(256, 256), labeled_case_count=7,
+        labeled_slice_count=191):
+    """Read only the configured patient-complete labeled-training prefix.
 
     This pre-pass intentionally does not construct a validation/test dataset and
     never reads an unlabeled label.  The returned arrays are resized with the
@@ -450,16 +452,19 @@ def _read_locked_labeled_training_data(root_path, output_size=(256, 256)):
             list_path))
     with open(list_path, 'r', encoding='utf-8-sig') as stream:
         all_names = [line.strip() for line in stream if line.strip()]
-    if len(all_names) < 192:
+    if labeled_case_count < 1 or labeled_slice_count < 1:
+        raise ValueError('labeled case/slice counts must be positive')
+    if len(all_names) <= labeled_slice_count:
         raise DesignError('PROMISE12 training slice list is unexpectedly short')
-    labeled_names = all_names[:191]
+    labeled_names = all_names[:labeled_slice_count]
     labeled_cases = [parse_slice_name(name)[0] for name in labeled_names]
     case_order = list(dict.fromkeys(labeled_cases))
-    if len(case_order) != 7:
+    if len(case_order) != labeled_case_count:
         raise DesignError(
-            'H7.19 requires exactly seven labeled patients in first 191 slices')
+            'MPD requires exactly {} labeled patients in first {} slices'.format(
+                labeled_case_count, labeled_slice_count))
     remaining_cases = {
-        parse_slice_name(name)[0] for name in all_names[191:]}
+        parse_slice_name(name)[0] for name in all_names[labeled_slice_count:]}
     overlap = sorted(set(case_order) & remaining_cases)
     if overlap:
         raise DesignError(
@@ -510,14 +515,19 @@ def _read_locked_labeled_training_data(root_path, output_size=(256, 256)):
         'neighbor_table': neighbor_table,
         'cache': cache,
         'positions': positions,
+        'labeled_case_count': labeled_case_count,
+        'labeled_slice_count': labeled_slice_count,
         'train_slices_sha256': sha256_file(list_path),
         'labeled_content_sha256': content_digest.hexdigest(),
     }
 
 
-def collect_exact_design_statistics(root_path, output_size=(256, 256)):
+def collect_exact_design_statistics(
+        root_path, output_size=(256, 256), labeled_case_count=7,
+        labeled_slice_count=191):
     """Build patient-by-index-third exact occupancy/profile statistics."""
-    data = _read_locked_labeled_training_data(root_path, output_size)
+    data = _read_locked_labeled_training_data(
+        root_path, output_size, labeled_case_count, labeled_slice_count)
     sigmas, phases, weights, parent = midpoint_profile_grid()
     strata = [
         (case_name, third)
@@ -556,7 +566,7 @@ def collect_exact_design_statistics(root_path, output_size=(256, 256)):
             active_count[stratum] += 1
             opportunity_pixels[stratum] += metrics['opportunity_pixels']
 
-    if int(slice_count.sum()) != 191 or np.any(slice_count == 0):
+    if int(slice_count.sum()) != labeled_slice_count or np.any(slice_count == 0):
         raise DesignError('incomplete H7.19 patient-stratum coverage')
     active_strata = active_count > 0
     for case_name in data['case_order']:
@@ -593,19 +603,25 @@ def collect_exact_design_statistics(root_path, output_size=(256, 256)):
         'active_strata': active_strata,
         'clamped_slice_count': clamped_count,
         'case_order': data['case_order'],
+        'labeled_case_count': data['labeled_case_count'],
+        'labeled_slice_count': data['labeled_slice_count'],
         'train_slices_sha256': data['train_slices_sha256'],
         'labeled_content_sha256': data['labeled_content_sha256'],
     }
 
 
-def build_direct_design_artifact(root_path, output_path, protocol_path=None):
-    """Design q on all seven labeled patients and atomically freeze it.
+def build_direct_design_artifact(
+        root_path, output_path, protocol_path=None, labeled_case_count=7,
+        labeled_slice_count=191):
+    """Design q on the complete labeled prefix and atomically freeze it.
 
     This is the user-authorized direct-training path.  It deliberately skips
     the previously proposed LOPO gate, but still fails closed if the locked
     mathematical design is infeasible or violates any of its safety budgets.
     """
-    statistics = collect_exact_design_statistics(root_path)
+    statistics = collect_exact_design_statistics(
+        root_path, labeled_case_count=labeled_case_count,
+        labeled_slice_count=labeled_slice_count)
     active_strata = statistics['active_strata']
     result = design_robust_distribution(
         statistics['utilities'][active_strata], statistics['residuals'],
@@ -639,11 +655,12 @@ def build_direct_design_artifact(root_path, output_path, protocol_path=None):
         'decision': 'exploratory_direct_design_ready',
         'training_authorized': True,
         'evidence_scope': (
-            'all-seven-labeled-training-patient design; no LOPO gate; '
-            'no validation/test/model output used'),
+            'all-{}-labeled-training-patient design; no LOPO gate; '
+            'no validation/test/model output used'.format(
+                statistics['labeled_case_count'])),
         'data_firewall': {
-            'labeled_slices_read': 191,
-            'labeled_patients_read': 7,
+            'labeled_slices_read': statistics['labeled_slice_count'],
+            'labeled_patients_read': statistics['labeled_case_count'],
             'unlabeled_labels_read': 0,
             'validation_or_test_read': False,
             'model_predictions_read': False,
