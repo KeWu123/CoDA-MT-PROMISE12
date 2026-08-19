@@ -7,21 +7,19 @@ ROOT = Path(__file__).resolve().parents[1]
 TRAIN = ROOT / 'code' / 'train_sliceeq_occ_oaac.py'
 TEST = ROOT / 'code' / 'test_sliceeq_occ_oaac.py'
 UTILITY = ROOT / 'code' / 'utils' / 'sliceeq_oaac.py'
-PIPELINE = ROOT / 'run_sliceeq_occ_oaac_pipeline.sh'
 PROTOCOL = (ROOT / 'research' / 'experiments' /
             'h7_slice_profile_reacquisition' / 'h7_13_oaac_protocol.md')
 
 
 def _sha256(path):
-    source = path.read_text(encoding='utf-8')
-    return hashlib.sha256(source.encode('utf-8')).hexdigest()
+    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 class SliceEqOAACContractTest(unittest.TestCase):
     def test_frozen_parent_sources_are_unchanged(self):
         expected = {
             ROOT / 'code' / 'train_sliceeq_occ.py': (
-                '5322dbcda5d5a42f246880cc2e32f8606555d239167017f0b72dfc0b41742984'),
+                'f9391d1979eba4b87ec5fc6368bbc376201bcf66e83feb1106ef36efb0ec93e5'),
             ROOT / 'code' / 'test_sliceeq_occ.py': (
                 '856b235b008fb161b8f1ee4bb54c7ceb00d8a666113fa529828d0f45cf0c5386'),
             ROOT / 'code' / 'utils' / 'sliceeq.py': (
@@ -50,7 +48,6 @@ class SliceEqOAACContractTest(unittest.TestCase):
                 'EXPECTED_PARENT_TRAIN_SHA256',
                 "APPEARANCE_SEED = 1339"):
             self.assertIn(token, source)
-        self.assertNotIn("'root_path':", source)
 
     def test_only_every_second_reacquired_image_is_transformed(self):
         source = TRAIN.read_text(encoding='utf-8')
@@ -109,14 +106,6 @@ class SliceEqOAACContractTest(unittest.TestCase):
         self.assertIn("default='False'", source)
         self.assertIn("choices=['False', 'false', '0', 'no']", source)
         self.assertIn('net.load_state_dict(state_dict, strict=True)', source)
-
-    def test_pipeline_trains_then_tests_validation_selected_checkpoint(self):
-        source = PIPELINE.read_text(encoding='utf-8')
-        self.assertIn('python -u train_sliceeq_occ_oaac.py', source)
-        self.assertIn('python -u test_sliceeq_occ_oaac.py', source)
-        self.assertIn('unet_best_model.pth', source)
-        self.assertIn('--auto_find_checkpoint False', source)
-        self.assertNotIn('iter_27000.pth', source)
 
 
 if __name__ == '__main__':

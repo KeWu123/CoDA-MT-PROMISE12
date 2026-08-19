@@ -42,11 +42,7 @@ def _asset_state(path):
     return "unknown"
 
 
-LABELED_SLICE_COUNTS = {7: 191, 11: 306}
-
-
-def validate_promise12_root(root_path, strict_split=True, check_hdf5=True,
-                            labelnum=7):
+def validate_promise12_root(root_path, strict_split=True, check_hdf5=True):
     """Validate without changing list files, data, or sampling order."""
     root_path = os.path.abspath(os.path.expanduser(root_path))
     if not os.path.isdir(root_path):
@@ -84,26 +80,18 @@ def validate_promise12_root(root_path, strict_split=True, check_hdf5=True,
                 "Locked {} count changed: expected {}, got {}".format(
                     name, expected, actual))
 
-    labelnum = int(labelnum)
-    if labelnum not in LABELED_SLICE_COUNTS:
-        raise DatasetPreflightError(
-            "Unsupported locked label budget: {} (expected one of {})".format(
-                labelnum, sorted(LABELED_SLICE_COUNTS)))
-    labeled_slice_count = LABELED_SLICE_COUNTS[labelnum]
-    labeled_cases = set(train_cases[:labelnum])
-    first_labeled_slices = train_slices[:labeled_slice_count]
+    labeled_cases = set(train_cases[:7])
+    first_labeled_slices = train_slices[:191]
     first_labeled_case_names = {
         item.split("_slice_", 1)[0] for item in first_labeled_slices
     }
     if first_labeled_case_names != labeled_cases:
         raise DatasetPreflightError(
-            "The first {} slices no longer match the first {} train cases"
-            .format(labeled_slice_count, labelnum))
+            "The first 191 slices no longer match the first 7 train cases")
     if any(item.split("_slice_", 1)[0] in labeled_cases
-           for item in train_slices[labeled_slice_count:]):
+           for item in train_slices[191:]):
         raise DatasetPreflightError(
-            "A labeled-case slice appears after the locked index {} boundary".format(
-                labeled_slice_count))
+            "A labeled-case slice appears after the locked index 191 boundary")
 
     slice_paths = [
         os.path.join(root_path, "data", "slices", item + ".h5")
@@ -138,8 +126,8 @@ def validate_promise12_root(root_path, strict_split=True, check_hdf5=True,
     return {
         "root_path": root_path,
         "train_cases": len(train_cases),
-        "labeled_cases": labelnum,
-        "labeled_slices": labeled_slice_count,
+        "labeled_cases": 7,
+        "labeled_slices": 191,
         "train_slices": len(train_slices),
         "validation_cases": len(val_cases),
         "test_cases": len(test_cases),

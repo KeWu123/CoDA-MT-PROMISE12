@@ -374,8 +374,7 @@ def test_single_volume(case, net, test_save_path, flags, device):
 
 def inference(flags):
     dataset_report = validate_promise12_root(
-        flags.root_path, strict_split=True, check_hdf5=True,
-        labelnum=flags.labelnum)
+        flags.root_path, strict_split=True, check_hdf5=True)
     print('PROMISE12 preflight: {}'.format(dataset_report))
 
     os.environ['CUDA_VISIBLE_DEVICES'] = flags.gpu

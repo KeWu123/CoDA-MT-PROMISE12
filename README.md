@@ -1,42 +1,5 @@
 # CoDA-MT for PROMISE12
 
-## Current runnable workflows
-
-The repository keeps the historical research branches for traceability, but
-the current server workflows are intentionally small:
-
-1. `run_sliceeq_occ_m0_m1_pipeline.sh` trains and tests the corrected M0
-   `baseline`, then M1 `image_only`.
-2. `run_sliceeq_occ_oaac_pipeline.sh` trains the latest SliceEqOcc-OAAC and
-   tests only its validation-selected `unet_best_model.pth`.
-3. `run_sliceeq_occ_oaac_cosine.sh` runs label7 OAAC with a single cosine LR
-   convergence intervention and tests only its validation-selected checkpoint.
-4. `run_sliceeq_occ_oaac_strong.sh` runs the validated label7 OAAC Strong
-   1.25x appearance-range calibration and strictly tests `unet_best_model.pth`.
-5. `run_sliceeq_occ_oaac_strong_label11.sh` applies the identical Strong 1.25x
-   method to the separately pretrained 11-label budget.
-6. `run_sliceeq_occ_paper_ablation_pipeline.sh` runs the compute/view-matched
-   C0--C3 paper ablation; `run_sliceeq_occ_factorial_pipeline.sh` runs the
-   AFO-L/AFO-U factorial controls.
-
-The first two scripts require the same label-7 Pre10000 `net+opt` checkpoint.
-From the repository root, each complete workflow is one command:
-
-```bash
-DATA_ROOT="$HOME/Documents/Updated_code/data/PROMISE12_h5" PRETRAINED_CHECKPOINT="$HOME/Documents/Updated_code/model/UniMatch_35_5_10_Pre10000_Self30000_label7_seed1337_7_labeled/pre_train/unet/unet_best_model.pth" GPU=0 DETACH=1 bash run_sliceeq_occ_m0_m1_pipeline.sh
-```
-
-```bash
-DATA_ROOT="$HOME/Documents/Updated_code/data/PROMISE12_h5" PRETRAINED_CHECKPOINT="$HOME/Documents/Updated_code/model/UniMatch_35_5_10_Pre10000_Self30000_label7_seed1337_7_labeled/pre_train/unet/unet_best_model.pth" GPU=0 DETACH=1 bash run_sliceeq_occ_oaac_pipeline.sh
-```
-
-The default detached logs are written under `server_logs/`. Existing experiment
-directories are rejected to prevent accidental checkpoint reuse; set
-`ALLOW_EXISTING=1` only when reuse is deliberate. See
-[`docs/SLICEEQ_OCC_ABLATIONS.md`](docs/SLICEEQ_OCC_ABLATIONS.md) and
-[`docs/SLICEEQ_OCC_OAAC_README.md`](docs/SLICEEQ_OCC_OAAC_README.md) for the
-method contracts.
-
 ## SliceEqOcc independent optimization version
 
 The fractional-occupancy successor uses independent entries
@@ -63,13 +26,6 @@ post-hoc test-selected development oracle because multiple checkpoints were
 queried. It is not an unbiased primary result; fresh hidden/external
 evaluation with a frozen selector and matched multi-seed controls is required
 for the paper's main table.
-
-MP-OAAC was rejected after its validation-selected checkpoint reached only
-`0.838997` test Dice. Its executable path was removed and the negative result
-was retained for provenance. The next bounded experiment restores original
-OAAC and changes only the inherited constant learning rate to per-step cosine
-annealing. See
-[`docs/SLICEEQ_OCC_OAAC_COSINE.md`](docs/SLICEEQ_OCC_OAAC_COSINE.md).
 
 CoDA-MT（Corruption-aware Data–Target Coupling Mean Teacher）是一个面向
 PROMISE12 半监督前列腺 MRI 分割的研究实现。它建立在去除 Copy-Paste 后的
@@ -132,8 +88,8 @@ $env:KMP_DUPLICATE_LIB_OK='TRUE'
 python -m unittest discover -s tests -p "test_*.py" -v
 ```
 
-测试数量会随研究分支增加，以命令的实际汇总为准。`KMP_DUPLICATE_LIB_OK` 只用于
-当前 Windows 测试进程，不需要写入系统环境变量。
+当前预期为 14 项测试全部通过。`KMP_DUPLICATE_LIB_OK` 只用于当前 Windows 测试
+进程，不需要写入系统环境变量。
 
 ## 训练与测试
 

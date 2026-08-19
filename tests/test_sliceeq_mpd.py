@@ -37,9 +37,14 @@ class SliceEqMPDTest(unittest.TestCase):
         previous = np.asarray([[0, 0], [1, 1]], dtype=np.uint8)
         center = np.asarray([[0, 1], [0, 1]], dtype=np.uint8)
         following = np.asarray([[1, 1], [0, 0]], dtype=np.uint8)
+        # The identity-conserving profile [0.2,0.6,0.2] keeps the hard vote on
+        # the observed center class and thus produces zero hard flips, while the
+        # mixing profile [0.9,0.0,0.1] over-weights a neighbour and flips TWO of
+        # the four opportunity pixels. Its higher retained fractional entropy is
+        # why it also ranks above the flipping profile on the RFI utility axis.
         weights = np.asarray([
             [0.2, 0.6, 0.2],
-            [0.45, 0.10, 0.45],
+            [0.9, 0.0, 0.1],
         ], dtype=np.float64)
         metrics = occupancy_metrics_from_patterns(
             pattern_counts(previous, center, following), weights)
